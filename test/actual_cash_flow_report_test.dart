@@ -262,4 +262,236 @@ void main() {
     expect(afterCardPayment.uncoveredDebtDue, 0);
     expect(afterCardPayment.totalCashRequired, 2805);
   });
+
+  test(
+      'monthlyFundingNeedForMonth excludes transfers to wealth, retirement, and cash accounts while preserving cash-flow reports',
+      () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    var repository = await FinanceRepository.load(db);
+    for (final account in [
+      const Account(
+        id: 'cash',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 10000,
+        currentBalance: 10000,
+      ),
+      const Account(
+        id: 'wallet',
+        name: '电子钱包',
+        accountType: AccountType.eWallet,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 1000,
+        currentBalance: 1000,
+      ),
+      const Account(
+        id: 'wealth',
+        name: '货币基金理财',
+        accountType: AccountType.moneyMarketFund,
+        reportGroup: ReportGroup.investment,
+        currency: 'MYR',
+        initialBalance: 2000,
+        currentBalance: 2000,
+      ),
+      const Account(
+        id: 'fund',
+        name: '指数基金',
+        accountType: AccountType.fund,
+        reportGroup: ReportGroup.investment,
+        currency: 'MYR',
+        initialBalance: 3000,
+        currentBalance: 3000,
+      ),
+      const Account(
+        id: 'pension',
+        name: '退休金账户',
+        accountType: AccountType.pension,
+        reportGroup: ReportGroup.retirement,
+        currency: 'MYR',
+        initialBalance: 5000,
+        currentBalance: 5000,
+      ),
+      const Account(
+        id: 'card',
+        name: '主力信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+      Account(
+        id: 'loan',
+        name: '车贷',
+        accountType: AccountType.loan,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        initialBalance: -12000,
+        currentBalance: -12000,
+        loanPrincipal: 12000,
+        loanAnnualInterestRate: 0,
+        loanTermMonths: 20,
+        loanStartDate: DateTime(2026, 5, 20),
+        loanPaymentDay: 20,
+        loanRepaymentMethod: LoanRepaymentMethod.equalInstallment,
+        loanQuotedMonthlyPayment: 600,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'card-charge',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 5, 10),
+      ),
+      FinanceTransaction(
+        id: 'cash-expense',
+        type: TransactionType.expense,
+        accountId: 'cash',
+        amount: 120,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 6, 5),
+      ),
+      FinanceTransaction(
+        id: 'transfer-to-wealth',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'wealth',
+        amount: 500,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 6),
+        description: '转入理财',
+      ),
+      FinanceTransaction(
+        id: 'planned-transfer-to-fund',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'fund',
+        amount: 300,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 18),
+        status: TransactionStatus.planned,
+        description: '定投基金',
+      ),
+      FinanceTransaction(
+        id: 'transfer-to-pension',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'pension',
+        amount: 200,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 7),
+        description: '转入退休金',
+      ),
+      FinanceTransaction(
+        id: 'transfer-to-wallet',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'wallet',
+        amount: 150,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 8),
+        description: '现金互转',
+      ),
+    ]);
+
+    final asOf = DateTime(2026, 6, 10);
+    final actualOnly = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: asOf,
+    );
+    expect(actualOnly.knownCashOutflow, 120);
+    expect(actualOnly.creditDue, 400);
+    expect(actualOnly.loanDue, 600);
+    expect(actualOnly.coveredDebtPayments, 0);
+    expect(actualOnly.uncoveredDebtDue, 1000);
+    expect(actualOnly.totalCashRequired, 1120);
+
+    final withPlanned = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: true,
+      asOf: asOf,
+    );
+    expect(withPlanned.knownCashOutflow, 120);
+    expect(withPlanned.totalCashRequired, 1120);
+
+    // Reports actual cash flow still reflects cash moving into investment/retirement accounts.
+    expect(
+      repository
+          .actualCashFlowSummaryForMonth('2026-06', includePlanned: false)
+          .outflow,
+      820,
+    );
+    expect(
+      repository
+          .actualCashFlowSummaryForMonth('2026-06', includePlanned: true)
+          .outflow,
+      1120,
+    );
+
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'card-repayment',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 12),
+        description: '信用卡还款',
+      ),
+      FinanceTransaction(
+        id: 'planned-loan-repayment',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'loan',
+        amount: 600,
+        toAmount: 600,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 20),
+        status: TransactionStatus.planned,
+        loanInstallmentNumber: 1,
+        description: '车贷月供',
+      ),
+    ]);
+
+    final afterRepaymentsActualOnly = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: asOf,
+    );
+    expect(afterRepaymentsActualOnly.knownCashOutflow, 520);
+    expect(afterRepaymentsActualOnly.coveredDebtPayments, 400);
+    expect(afterRepaymentsActualOnly.uncoveredDebtDue, 600);
+    expect(afterRepaymentsActualOnly.totalCashRequired, 1120);
+
+    final afterRepaymentsWithPlanned = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: true,
+      asOf: asOf,
+    );
+    expect(afterRepaymentsWithPlanned.knownCashOutflow, 1120);
+    expect(afterRepaymentsWithPlanned.coveredDebtPayments, 1000);
+    expect(afterRepaymentsWithPlanned.uncoveredDebtDue, 0);
+    expect(afterRepaymentsWithPlanned.totalCashRequired, 1120);
+  });
 }

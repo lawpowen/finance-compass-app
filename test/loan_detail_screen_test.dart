@@ -740,6 +740,7 @@ void main() {
             currency: 'MYR',
             initialBalance: -12000,
             currentBalance: -12000,
+            loanPaymentDay: 15,
           ),
         ),
       ),

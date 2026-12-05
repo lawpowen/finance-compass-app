@@ -1062,10 +1062,12 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
 
   /// Total cash that must be available for a calendar month.
   ///
-  /// Known cash outflow already includes actual transfers and, when requested,
-  /// planned transfers. Credit-card and loan instalments that are due in the
-  /// month are added only when no matching payment is already represented in
-  /// that cash outflow, so repayments are never counted twice.
+  /// Known cash outflow includes cash-account expenses, negative cash income or
+  /// adjustments, and cash transfers repaying credit-card or loan accounts
+  /// (excluding transfers to investment, retirement, or other cash accounts).
+  /// Credit-card and loan instalments that are due in the month are added only
+  /// when no matching payment is already represented in that cash outflow, so
+  /// repayments are never counted twice.
   MonthlyFundingNeed monthlyFundingNeedForMonth(
     String monthKey, {
     bool includePlanned = true,
@@ -1087,6 +1089,15 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       monthKey,
       includePlanned: includePlanned,
     );
+    var knownCashOutflow = 0.0;
+    for (final transaction in _transactions) {
+      if (_monthKey(transaction.transactionDate) != monthKey ||
+          (!includePlanned &&
+              transaction.status == TransactionStatus.planned)) {
+        continue;
+      }
+      knownCashOutflow += _fundingCashOutflow(transaction);
+    }
 
     final today = _fundingDay(asOf ?? DateTime.now());
     final dayBeforeMonth = DateTime(year, month, 0);
@@ -1156,7 +1167,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     return MonthlyFundingNeed(
       monthKey: monthKey,
       cashInflow: cashFlow.inflow,
-      knownCashOutflow: cashFlow.outflow,
+      knownCashOutflow: knownCashOutflow,
       creditDue: cardFunding.due,
       loanDue: loanDue,
       coveredDebtPayments:
@@ -2782,6 +2793,27 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     for (final account in _accounts)
       if (account.effectiveReportGroup == ReportGroup.cash) account.id,
   };
+
+  late final Map<String, ReportGroup> _accountReportGroups = {
+    for (final account in _accounts)
+      account.id: account.effectiveReportGroup,
+  };
+
+  double _fundingCashOutflow(FinanceTransaction transaction) {
+    if (!_cashAccountIds.contains(transaction.accountId)) return 0;
+    final amount = transactionAmountInBase(transaction);
+    switch (transaction.type) {
+      case TransactionType.expense:
+        return amount > 0 ? amount : 0;
+      case TransactionType.income:
+      case TransactionType.adjustment:
+        return amount < 0 ? -amount : 0;
+      case TransactionType.transfer:
+        final targetGroup = _accountReportGroups[transaction.toAccountId];
+        if (targetGroup != ReportGroup.credit) return 0;
+        return amount > 0 ? amount : 0;
+    }
+  }
 
   double _actualCashFlowDelta(FinanceTransaction transaction) {
     final amount = transactionAmountInBase(transaction);

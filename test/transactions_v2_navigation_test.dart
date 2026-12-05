@@ -1030,6 +1030,135 @@ void main() {
     expect(_selectedBasisValue(tester), 'MYR 125');
     expect(find.text('筛选欠款净变动'), findsOneWidget);
   });
+
+  testWidgets(
+      'actual cash funding need card excludes cash transfers to wealth account',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    var repository = await FinanceRepository.load(database);
+    final now = DateTime.now();
+    final previousMonth = DateTime(now.year, now.month - 1, 1);
+    for (final account in [
+      const Account(
+        id: 'cash',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 10000,
+        currentBalance: 10000,
+      ),
+      const Account(
+        id: 'wealth',
+        name: '理财账户',
+        accountType: AccountType.moneyMarketFund,
+        reportGroup: ReportGroup.investment,
+        currency: 'MYR',
+        initialBalance: 3000,
+        currentBalance: 3000,
+      ),
+      const Account(
+        id: 'card',
+        name: '信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+      Account(
+        id: 'loan',
+        name: '车贷',
+        accountType: AccountType.loan,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        initialBalance: -7200,
+        currentBalance: -7200,
+        loanPrincipal: 7200,
+        loanAnnualInterestRate: 0,
+        loanTermMonths: 12,
+        loanStartDate: DateTime(previousMonth.year, previousMonth.month, 20),
+        loanPaymentDay: 20,
+        loanRepaymentMethod: LoanRepaymentMethod.equalInstallment,
+        loanQuotedMonthlyPayment: 600,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'card-bill',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 10),
+        description: '上期刷卡',
+      ),
+      FinanceTransaction(
+        id: 'cash-spend',
+        type: TransactionType.expense,
+        accountId: 'cash',
+        amount: 100,
+        currency: 'MYR',
+        transactionDate: DateTime(now.year, now.month, 2),
+        description: '当月现金支出',
+      ),
+      FinanceTransaction(
+        id: 'wealth-transfer',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'wealth',
+        amount: 2000,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(now.year, now.month, 3),
+        description: '转入理财账户',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          financeRepositoryProvider.overrideWith(
+            () => _TestRepositoryNotifier(repository),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildFinanceTheme(
+            AppThemeStyle.monochrome,
+          ).copyWith(splashFactory: NoSplash.splashFactory),
+          home: Scaffold(body: TransactionsV2Screen(repository: repository)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('basis-card-cash')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('需准备现金'), findsOneWidget);
+    expect(_selectedBasisValue(tester), 'MYR 1,100');
+    expect(find.text('已知流出 MYR 100'), findsOneWidget);
+    expect(find.text('尚未安排 MYR 1,000'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('查看实际现金口径说明'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('不包含转入理财、投资、退休或其他现金账户的资金划转'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('这个总额不会随下方筛选变化。'), findsOneWidget);
+  });
 }
 
 String _selectedBasisValue(WidgetTester tester) {
