@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 实际现金需准备现金口径（Web 32）
+
+2026-12-05，Web 32 前端 `a5f183b` 在 Homelab 上线（仅重建 `web` 容器，原同步容器 `9a64913ce55f`、账本卷及 `GPT-6.1-Terra` 桥接配置保持不变）。Flutter 3.44.1 全仓测试 537 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 121 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web32-20261205T160455Z.sqlite3`（`PRAGMA integrity_check = ok`）。切换后 `http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync32`，公网 `main.dart.js` 与 `finance-compass-web-1` 容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `95ef58cdd280ff84d316b3d1af548353e6882420ca65c9646695d270e0238139`。部署前后同步容器 ID 保持 `9a64913ce55f`，SQLite 完整性为 `ok` 且账本修订连续性一致（`accounts: 2, total_rev: 249, max_rev: 154`）。
+
+`test/actual_cash_flow_report_test.dart` 覆盖当月现金支出、现金转理财（`moneyMarketFund`/`fund` 实际与预计）、现金转退休账户（`pension`）、现金互转、到期信用卡账单与贷款月供及已安排还款去重，同时确认报表 `actualCashFlowSummaryForMonth` 仍保留真实银行现金流出语义。`test/transactions_v2_navigation_test.dart` 验证交易页「实际现金 → 需准备现金」卡片排除转入理财账户金额并展示更新后的口径说明；`test/loan_detail_screen_test.dart` 为默认贷款表单补充显式 `loanPaymentDay: 15` 避免每月 5 号日期冲突。
+
 ## 金额显示精度
 
 2026-11-27，Web 31 前端 `162c77d` 在 Homelab 上线。Flutter 全仓 535 项通过、2 项条件跳过，静态分析 0 error、0 warning；版本更新后另复验 32 项金额、账户与 Web 交付测试。隔离账本的手机 Chrome 实测 USD -0.004 显示为 USD 0.00，折算为 - MYR 0.02；USD -0.006 显示为 - USD 0.01。读取测试账本确认原始精度保留。
