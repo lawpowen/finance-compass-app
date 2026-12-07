@@ -300,7 +300,7 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
         _TransactionBasis.cash => hasActiveFilters
             ? '流入和流出按所选月份及筛选条件统计。筛选账户时，只计算所选现金账户的变动。全月需准备现金独立统计。'
             : fundingNeed == null
-                ? '统计历史月份现金账户的流入和流出。信用卡与贷款还款按现金支付金额计入。「包含预计」会计入本期预计交易。'
+                ? '统计历史月份的现金收支与还债流出（含现金收入/支出、信用卡与贷款还款），不包含现金与理财、投资、退休账户间的内部划转。「包含预计」会计入本期预计交易。'
                 : '需准备现金包括本月现金账户支出，以及到期信用卡和贷款还款（已安排的还款不会重复计入），不包含转入理财、投资、退休或其他现金账户的资金划转，以及已设为「通常由其他信用卡支付」账户的待转卡金额。这个总额不会随下方筛选变化。',
         _TransactionBasis.committed =>
           '按所选月末逐户统计欠款。选择类型或类别时，显示筛选流水在本月增加或减少的欠款。「包含预计」加入所选月份的预计交易。',
@@ -725,6 +725,26 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
       case TransactionType.adjustment:
         return sourceIsCash ? amount : 0;
       case TransactionType.transfer:
+        if (filters.accountIds.isEmpty) {
+          final sourceGroup =
+              accountsById[transaction.accountId]?.effectiveReportGroup;
+          final targetGroup =
+              accountsById[transaction.toAccountId]?.effectiveReportGroup;
+          if (sourceGroup == ReportGroup.cash &&
+              targetGroup == ReportGroup.cash) {
+            return currentRepo.transferIncomingAmountInBase(transaction) -
+                amount;
+          }
+          if (sourceGroup == ReportGroup.cash &&
+              targetGroup == ReportGroup.credit) {
+            return -amount;
+          }
+          if (sourceGroup == ReportGroup.credit &&
+              targetGroup == ReportGroup.cash) {
+            return currentRepo.transferIncomingAmountInBase(transaction);
+          }
+          return 0;
+        }
         var delta = 0.0;
         if (sourceIsCash) delta -= amount;
         if (targetIsCash) {

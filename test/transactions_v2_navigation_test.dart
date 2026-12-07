@@ -1268,6 +1268,145 @@ void main() {
         .data!;
     expect(note, contains('待转卡 MYR 260'));
   });
+
+  testWidgets(
+      'historical month actual cash excludes wealth transfers when unfiltered and includes them when filtered to cash account',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    var repository = await FinanceRepository.load(database);
+    final now = DateTime.now();
+    final previousMonth = DateTime(now.year, now.month - 1, 1);
+    for (final account in const [
+      Account(
+        id: 'cash',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 10000,
+        currentBalance: 10000,
+      ),
+      Account(
+        id: 'wealth',
+        name: '理财账户',
+        accountType: AccountType.moneyMarketFund,
+        reportGroup: ReportGroup.investment,
+        currency: 'MYR',
+        initialBalance: 3000,
+        currentBalance: 3000,
+      ),
+      Account(
+        id: 'card',
+        name: '信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: -400,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'prev-salary',
+        type: TransactionType.income,
+        accountId: 'cash',
+        amount: 3000,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 2),
+        description: '工资',
+      ),
+      FinanceTransaction(
+        id: 'prev-expense',
+        type: TransactionType.expense,
+        accountId: 'cash',
+        amount: 200,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 5),
+        description: '日常支出',
+      ),
+      FinanceTransaction(
+        id: 'prev-card-pay',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 10),
+        description: '还信用卡',
+      ),
+      FinanceTransaction(
+        id: 'prev-to-wealth',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'wealth',
+        amount: 1000,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 12),
+        description: '转入理财',
+      ),
+      FinanceTransaction(
+        id: 'prev-from-wealth',
+        type: TransactionType.transfer,
+        accountId: 'wealth',
+        toAccountId: 'cash',
+        amount: 500,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 15),
+        description: '理财赎回',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          financeRepositoryProvider.overrideWith(
+            () => _TestRepositoryNotifier(repository),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildFinanceTheme(
+            AppThemeStyle.monochrome,
+          ).copyWith(splashFactory: NoSplash.splashFactory),
+          home: Scaffold(body: TransactionsV2Screen(repository: repository)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Navigate to previous (historical) month.
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('basis-card-cash')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('历史实际流出'), findsOneWidget);
+    expect(_selectedBasisValue(tester), 'MYR 600');
+    expect(find.text('流入 MYR 3,000'), findsOneWidget);
+    expect(find.text('流出 MYR 600'), findsOneWidget);
+
+    // Filtering explicitly to the cash account shows all transfers for that account.
+    await _openFilter(tester, 'account');
+    await _tapFilterKey(tester, 'transaction-filter-option-account-cash');
+    await _tapFilterKey(tester, 'transaction-filter-apply');
+    expect(find.text('筛选现金流出'), findsOneWidget);
+    expect(_selectedBasisValue(tester), 'MYR 1,600');
+    expect(find.text('流入 MYR 3,500'), findsOneWidget);
+    expect(find.text('流出 MYR 1,600'), findsOneWidget);
+  });
 }
 
 String _selectedBasisValue(WidgetTester tester) {

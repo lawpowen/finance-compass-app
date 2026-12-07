@@ -347,16 +347,38 @@ export function createAiLedgerContext(snapshot, {asOf} = {}) {
     for (const tx of byMonth.get(key) ?? []) {
       if (!actual(tx)) continue;
       const amount = convert(tx.amount, tx.currency);
-      const srcCash = accountGroup(accounts.get(tx.account_id)) === 'cash';
-      if (amount == null && (srcCash || tx.type === 'income' || tx.type === 'expense')) missing.push(tx.currency);
-      if (tx.type === 'income') income += amount ?? 0;
-      if (tx.type === 'expense') expense += amount ?? 0;
-      let delta = srcCash ? (amount ?? 0) * (['transfer','expense'].includes(tx.type) ? -1 : 1) : 0;
-      if (tx.type === 'transfer' && accountGroup(accounts.get(tx.to_account_id)) === 'cash') {
-        const currency = tx.to_currency ?? tx.currency;
-        const incoming = convert(tx.to_amount ?? tx.amount, currency);
-        if (incoming == null) missing.push(currency);
-        delta += incoming ?? 0;
+      const srcGroup = accountGroup(accounts.get(tx.account_id));
+      const dstGroup = accountGroup(accounts.get(tx.to_account_id));
+      const srcCash = srcGroup === 'cash';
+      const dstCash = dstGroup === 'cash';
+      if (tx.type === 'income') {
+        if (amount == null) missing.push(tx.currency);
+        income += amount ?? 0;
+      }
+      if (tx.type === 'expense') {
+        if (amount == null) missing.push(tx.currency);
+        expense += amount ?? 0;
+      }
+      let delta = 0;
+      if (tx.type === 'transfer') {
+        if (srcCash && dstCash) {
+          if (amount == null) missing.push(tx.currency);
+          const currency = tx.to_currency ?? tx.currency;
+          const incoming = convert(tx.to_amount ?? tx.amount, currency);
+          if (incoming == null) missing.push(currency);
+          delta = (incoming ?? 0) - (amount ?? 0);
+        } else if (srcCash && dstGroup === 'credit') {
+          if (amount == null) missing.push(tx.currency);
+          delta = -(amount ?? 0);
+        } else if (srcGroup === 'credit' && dstCash) {
+          const currency = tx.to_currency ?? tx.currency;
+          const incoming = convert(tx.to_amount ?? tx.amount, currency);
+          if (incoming == null) missing.push(currency);
+          delta = incoming ?? 0;
+        }
+      } else if (srcCash) {
+        if (amount == null && tx.type === 'adjustment') missing.push(tx.currency);
+        delta = (amount ?? 0) * (tx.type === 'expense' ? -1 : 1);
       }
       cashIn += Math.max(0, delta); cashOut += Math.max(0, -delta);
     }

@@ -1001,13 +1001,15 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     );
   }
 
-  /// Actual movement of cash-group accounts for the requested months.
+  /// Actual operating cash flow for the requested months.
   ///
-  /// Credit-card purchases are excluded until cash is used to repay the card.
-  /// Transfers between two cash accounts net to zero. Planned records are
-  /// excluded unless [includePlanned] is explicitly enabled. Optional filters
-  /// select the same transaction set shown by the transactions page before the
-  /// cash movement is calculated.
+  /// When [accountId] is null (portfolio / report view), includes cash income,
+  /// expenses, adjustments, and cash ↔ credit/loan transfers, excluding
+  /// internal asset reallocations between cash and investment/retirement
+  /// accounts. When [accountId] is specified, reflects all movements on that
+  /// cash account. Credit-card purchases are excluded until cash is used to
+  /// repay the card. Planned records are excluded unless [includePlanned] is
+  /// explicitly enabled.
   CashFlowSummary actualCashFlowSummaryForMonths(
     Iterable<String> monthKeys, {
     bool includePlanned = false,
@@ -1032,7 +1034,9 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
           (categoryId != null && transaction.categoryId != categoryId)) {
         continue;
       }
-      final delta = _actualCashFlowDelta(transaction);
+      final delta = accountId == null
+          ? _operatingCashFlowDelta(transaction)
+          : _actualCashFlowDelta(transaction);
       if (delta >= 0) {
         inflow += delta;
       } else {
@@ -1089,15 +1093,6 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       monthKey,
       includePlanned: includePlanned,
     );
-    var knownCashOutflow = 0.0;
-    for (final transaction in _transactions) {
-      if (_monthKey(transaction.transactionDate) != monthKey ||
-          (!includePlanned &&
-              transaction.status == TransactionStatus.planned)) {
-        continue;
-      }
-      knownCashOutflow += _fundingCashOutflow(transaction);
-    }
 
     final today = _fundingDay(asOf ?? DateTime.now());
     final dayBeforeMonth = DateTime(year, month, 0);
@@ -1167,7 +1162,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     return MonthlyFundingNeed(
       monthKey: monthKey,
       cashInflow: cashFlow.inflow,
-      knownCashOutflow: knownCashOutflow,
+      knownCashOutflow: cashFlow.outflow,
       creditDue: cardFunding.due,
       loanDue: loanDue,
       coveredDebtPayments:
@@ -2802,19 +2797,31 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       account.id: account.effectiveReportGroup,
   };
 
-  double _fundingCashOutflow(FinanceTransaction transaction) {
-    if (!_cashAccountIds.contains(transaction.accountId)) return 0;
+  double _operatingCashFlowDelta(FinanceTransaction transaction) {
     final amount = transactionAmountInBase(transaction);
+    final sourceIsCash = _cashAccountIds.contains(transaction.accountId);
     switch (transaction.type) {
-      case TransactionType.expense:
-        return amount > 0 ? amount : 0;
       case TransactionType.income:
       case TransactionType.adjustment:
-        return amount < 0 ? -amount : 0;
+        return sourceIsCash ? amount : 0;
+      case TransactionType.expense:
+        return sourceIsCash ? -amount : 0;
       case TransactionType.transfer:
+        final sourceGroup = _accountReportGroups[transaction.accountId];
         final targetGroup = _accountReportGroups[transaction.toAccountId];
-        if (targetGroup != ReportGroup.credit) return 0;
-        return amount > 0 ? amount : 0;
+        if (sourceGroup == ReportGroup.cash &&
+            targetGroup == ReportGroup.cash) {
+          return transferIncomingAmountInBase(transaction) - amount;
+        }
+        if (sourceGroup == ReportGroup.cash &&
+            targetGroup == ReportGroup.credit) {
+          return -amount;
+        }
+        if (sourceGroup == ReportGroup.credit &&
+            targetGroup == ReportGroup.cash) {
+          return transferIncomingAmountInBase(transaction);
+        }
+        return 0;
     }
   }
 

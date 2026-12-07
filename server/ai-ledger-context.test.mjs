@@ -195,3 +195,30 @@ test('an evidenced legacy zero receipt is normalized consistently without editin
   assert.equal(modern.current_month.cash_net,-10);
   assert.equal(modern.recent_actual.items[0].to_amount,0);
 });
+
+test('monthly operating cash flow excludes transfers and redemptions between cash and investment or retirement accounts', () => {
+  const snapshot = ledger({
+    accounts: [
+      account('bank', 'bankSaving', 'cash', 5000),
+      account('wealth', 'moneyMarketFund', 'investment', 3000),
+      account('pension', 'pension', 'retirement', 4000),
+      account('card', 'creditCard', 'credit', -400, 'MYR', { statement_day: 25, payment_due_day: 14 }),
+    ],
+    transactions: [
+      tx('salary', 'bank', '2026-11-01', 'income', 3000),
+      tx('spend', 'bank', '2026-11-05', 'expense', 200),
+      tx('repay', 'bank', '2026-11-10', 'transfer', 400, { to_account_id: 'card' }),
+      tx('invest', 'bank', '2026-11-12', 'transfer', 1000, { to_account_id: 'wealth' }),
+      tx('retire', 'bank', '2026-11-13', 'transfer', 300, { to_account_id: 'pension' }),
+      tx('redeem', 'wealth', '2026-11-15', 'transfer', 500, { to_account_id: 'bank' }),
+    ],
+  });
+  const { summary, execute } = createAiLedgerContext(snapshot, { asOf });
+  assert.equal(summary.current_month.cash_in, 3000);
+  assert.equal(summary.current_month.cash_out, 600);
+  assert.equal(summary.current_month.cash_net, 2400);
+  const overview = execute('get_monthly_overview', { month_key: '2026-11' });
+  assert.equal(overview.cash_in, 3000);
+  assert.equal(overview.cash_out, 600);
+  assert.equal(overview.cash_net, 2400);
+});

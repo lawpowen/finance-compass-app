@@ -409,6 +409,17 @@ void main() {
         transactionDate: DateTime(2026, 6, 8),
         description: '现金互转',
       ),
+      FinanceTransaction(
+        id: 'redeem-from-wealth',
+        type: TransactionType.transfer,
+        accountId: 'wealth',
+        toAccountId: 'cash',
+        amount: 250,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 9),
+        description: '理财赎回',
+      ),
     ]);
 
     final asOf = DateTime(2026, 6, 10);
@@ -432,18 +443,29 @@ void main() {
     expect(withPlanned.knownCashOutflow, 120);
     expect(withPlanned.totalCashRequired, 1120);
 
-    // Reports actual cash flow still reflects cash moving into investment/retirement accounts.
-    expect(
-      repository
-          .actualCashFlowSummaryForMonth('2026-06', includePlanned: false)
-          .outflow,
-      820,
+    // Reports actual cash flow also excludes transfers/redemptions between
+    // cash and investment/retirement accounts (shown in the Investment section).
+    final reportActual = repository.actualCashFlowSummaryForMonth(
+      '2026-06',
+      includePlanned: false,
     );
+    expect(reportActual.inflow, 0);
+    expect(reportActual.outflow, 120);
+
+    final reportWithPlanned = repository.actualCashFlowSummaryForMonth(
+      '2026-06',
+      includePlanned: true,
+    );
+    expect(reportWithPlanned.inflow, 0);
+    expect(reportWithPlanned.outflow, 120);
+
+    // Dashboard bank-cash balance projection still reflects real cash leaving/entering bank accounts.
     expect(
-      repository
-          .actualCashFlowSummaryForMonth('2026-06', includePlanned: true)
-          .outflow,
-      1120,
+      repository.cashFlowNetBetween(
+        startInclusive: DateTime(2026, 6, 1),
+        endInclusive: DateTime(2026, 6, 30),
+      ),
+      -870,
     );
 
     repository = await repository.addTransactions([
