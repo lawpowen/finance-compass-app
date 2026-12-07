@@ -76,7 +76,13 @@ void main() {
         isNot(contains('food')));
     expect(repo.transactionsForCategory('food', monthKey: '2026-11').single.id,
         'purchase');
-    expect(repo.actualCashFlowSummaryForMonth('2026-11').inflow, 15);
+    expect(
+        repo.actualCashFlowSummaryForMonth('2026-11', accountId: 'bank').inflow,
+        15);
+    expect(
+        repo.actualCashFlowSummaryForMonth('2026-12', accountId: 'bank').inflow,
+        0);
+    expect(repo.actualCashFlowSummaryForMonth('2026-11').inflow, 0);
     expect(repo.actualCashFlowSummaryForMonth('2026-12').inflow, 0);
     expect(repo.accountBalanceAt(card.id, DateTime(2026, 11, 30, 16)), -60);
     expect(repo.accountBalanceAt('bank', DateTime(2026, 11, 30, 16)), 100);

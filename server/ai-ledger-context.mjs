@@ -342,7 +342,7 @@ export function createAiLedgerContext(snapshot, {asOf} = {}) {
     }
   }
   function monthFlows(key) {
-    let income = 0, expense = 0, cashIn = 0, cashOut = 0;
+    let income = 0, expense = 0, cashIn = 0, nonDebtCashOut = 0, debtCashOut = 0, creditTopUp = 0;
     const missing = [];
     for (const tx of byMonth.get(key) ?? []) {
       if (!actual(tx)) continue;
@@ -359,29 +359,35 @@ export function createAiLedgerContext(snapshot, {asOf} = {}) {
         if (amount == null) missing.push(tx.currency);
         expense += amount ?? 0;
       }
-      let delta = 0;
       if (tx.type === 'transfer') {
         if (srcCash && dstCash) {
           if (amount == null) missing.push(tx.currency);
           const currency = tx.to_currency ?? tx.currency;
           const incoming = convert(tx.to_amount ?? tx.amount, currency);
           if (incoming == null) missing.push(currency);
-          delta = (incoming ?? 0) - (amount ?? 0);
+          const delta = (incoming ?? 0) - (amount ?? 0);
+          if (delta >= 0) cashIn += delta;
+          else nonDebtCashOut += -delta;
         } else if (srcCash && dstGroup === 'credit') {
           if (amount == null) missing.push(tx.currency);
-          delta = -(amount ?? 0);
+          const value = amount ?? 0;
+          if (value >= 0) debtCashOut += value;
+          else cashIn += -value;
         } else if (srcGroup === 'credit' && dstCash) {
           const currency = tx.to_currency ?? tx.currency;
           const incoming = convert(tx.to_amount ?? tx.amount, currency);
           if (incoming == null) missing.push(currency);
-          delta = incoming ?? 0;
+          else if (incoming >= 0) creditTopUp += incoming;
+          else nonDebtCashOut += -incoming;
         }
       } else if (srcCash) {
         if (amount == null && tx.type === 'adjustment') missing.push(tx.currency);
-        delta = (amount ?? 0) * (tx.type === 'expense' ? -1 : 1);
+        const delta = (amount ?? 0) * (tx.type === 'expense' ? -1 : 1);
+        if (delta >= 0) cashIn += delta;
+        else nonDebtCashOut += -delta;
       }
-      cashIn += Math.max(0, delta); cashOut += Math.max(0, -delta);
     }
+    const cashOut = debtCashOut + Math.max(0, nonDebtCashOut - creditTopUp);
     return {month:key, income:money(income), consumption:money(expense), net_savings:money(income-expense),
       cash_in:money(cashIn), cash_out:money(cashOut), cash_net:money(cashIn-cashOut),
       valuation_complete: !missing.length, unpriced_currencies:prices(missing).slice(0,24)};

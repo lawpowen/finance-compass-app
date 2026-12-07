@@ -300,8 +300,8 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
         _TransactionBasis.cash => hasActiveFilters
             ? '流入和流出按所选月份及筛选条件统计。筛选账户时，只计算所选现金账户的变动。全月需准备现金独立统计。'
             : fundingNeed == null
-                ? '统计历史月份的现金收支与还债流出（含现金收入/支出、信用卡与贷款还款），不包含现金与理财、投资、退休账户间的内部划转。「包含预计」会计入本期预计交易。'
-                : '需准备现金包括本月现金账户支出，以及到期信用卡和贷款还款（已安排的还款不会重复计入），不包含转入理财、投资、退休或其他现金账户的资金划转，以及已设为「通常由其他信用卡支付」账户的待转卡金额。这个总额不会随下方筛选变化。',
+                ? '统计历史月份的现金收支与还债流出（含现金收入/支出、信用卡与贷款还款），不包含现金与理财、投资、退休账户间的内部划转；用信用卡充值现金/电子钱包不计入流入，并抵扣当月非还债现金支出。「包含预计」会计入本期预计交易。'
+                : '需准备现金包括本月现金账户支出，以及到期信用卡和贷款还款（已安排的还款不会重复计入），不包含转入理财、投资、退休或其他现金账户的资金划转，以及已设为「通常由其他信用卡支付」账户的待转卡金额；用信用卡充值现金/电子钱包会抵扣当月现金支出，避免与次月还卡重复计算。这个总额不会随下方筛选变化。',
         _TransactionBasis.committed =>
           '按所选月末逐户统计欠款。选择类型或类别时，显示筛选流水在本月增加或减少的欠款。「包含预计」加入所选月份的预计交易。',
       },
@@ -606,12 +606,75 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
       case _TransactionBasis.cash:
         var inflow = 0.0;
         var outflow = 0.0;
-        for (final item in scopedTransactions) {
-          final delta = _cashDelta(item, currentRepo, accountsById);
-          if (delta >= 0) {
-            inflow += delta;
-          } else {
-            outflow += -delta;
+        if (filters.accountIds.isEmpty) {
+          var nonDebtOutflow = 0.0;
+          var debtOutflow = 0.0;
+          var creditTopUp = 0.0;
+          for (final item in scopedTransactions) {
+            final amount = currentRepo.transactionAmountInBase(item);
+            final sourceGroup =
+                accountsById[item.accountId]?.effectiveReportGroup;
+            final sourceIsCash = sourceGroup == ReportGroup.cash;
+            switch (item.type) {
+              case TransactionType.income:
+              case TransactionType.adjustment:
+                if (!sourceIsCash) break;
+                if (amount >= 0) {
+                  inflow += amount;
+                } else {
+                  nonDebtOutflow += -amount;
+                }
+                break;
+              case TransactionType.expense:
+                if (!sourceIsCash) break;
+                if (amount >= 0) {
+                  nonDebtOutflow += amount;
+                } else {
+                  inflow += -amount;
+                }
+                break;
+              case TransactionType.transfer:
+                final targetGroup =
+                    accountsById[item.toAccountId]?.effectiveReportGroup;
+                if (sourceGroup == ReportGroup.cash &&
+                    targetGroup == ReportGroup.cash) {
+                  final delta =
+                      currentRepo.transferIncomingAmountInBase(item) - amount;
+                  if (delta >= 0) {
+                    inflow += delta;
+                  } else {
+                    nonDebtOutflow += -delta;
+                  }
+                } else if (sourceGroup == ReportGroup.cash &&
+                    targetGroup == ReportGroup.credit) {
+                  if (amount >= 0) {
+                    debtOutflow += amount;
+                  } else {
+                    inflow += -amount;
+                  }
+                } else if (sourceGroup == ReportGroup.credit &&
+                    targetGroup == ReportGroup.cash) {
+                  final incoming =
+                      currentRepo.transferIncomingAmountInBase(item);
+                  if (incoming >= 0) {
+                    creditTopUp += incoming;
+                  } else {
+                    nonDebtOutflow += -incoming;
+                  }
+                }
+                break;
+            }
+          }
+          outflow =
+              debtOutflow + (nonDebtOutflow - creditTopUp).clamp(0.0, double.infinity);
+        } else {
+          for (final item in scopedTransactions) {
+            final delta = _cashDelta(item, currentRepo, accountsById);
+            if (delta >= 0) {
+              inflow += delta;
+            } else {
+              outflow += -delta;
+            }
           }
         }
         if (fundingNeed != null && !filters.isActive) {

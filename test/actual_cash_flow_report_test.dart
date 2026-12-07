@@ -712,4 +712,165 @@ void main() {
     expect(cashPaid.deferredCreditDue, 0);
     expect(cashPaid.totalCashRequired, 260);
   });
+
+  test(
+      'credit-to-cash top-ups offset monthly non-debt cash outflow without fake inflow or double counting',
+      () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    var repository = await FinanceRepository.load(db);
+    for (final account in const [
+      Account(
+        id: 'bank',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 5000,
+        currentBalance: 5000,
+      ),
+      Account(
+        id: 'shopee',
+        name: 'ShopeePay',
+        accountType: AccountType.eWallet,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 0,
+        currentBalance: 0,
+      ),
+      Account(
+        id: 'card',
+        name: '返现信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'may-card-spend',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 5, 10),
+      ),
+      FinanceTransaction(
+        id: 'card-topup-shopee',
+        type: TransactionType.transfer,
+        accountId: 'card',
+        toAccountId: 'shopee',
+        amount: 500,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 5),
+        description: '信用卡充值 ShopeePay',
+      ),
+      FinanceTransaction(
+        id: 'shopee-spend',
+        type: TransactionType.expense,
+        accountId: 'shopee',
+        amount: 500,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 6, 6),
+        description: 'ShopeePay 消费',
+      ),
+      FinanceTransaction(
+        id: 'bank-spend',
+        type: TransactionType.expense,
+        accountId: 'bank',
+        amount: 120,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 6, 7),
+        description: '日常现金支出',
+      ),
+    ]);
+
+    final juneFlow = repository.actualCashFlowSummaryForMonth('2026-06');
+    expect(juneFlow.inflow, 0);
+    expect(juneFlow.outflow, 120);
+
+    final juneNeedBeforeRepay = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: DateTime(2026, 6, 10),
+    );
+    expect(juneNeedBeforeRepay.knownCashOutflow, 120);
+    expect(juneNeedBeforeRepay.creditDue, 400);
+    expect(juneNeedBeforeRepay.totalCashRequired, 520);
+
+    // Paying May's card bill preserves totalCashRequired (no jump).
+    repository = await repository.addTransaction(
+      FinanceTransaction(
+        id: 'repay-may-card',
+        type: TransactionType.transfer,
+        accountId: 'bank',
+        toAccountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 12),
+      ),
+    );
+
+    final juneNeedAfterRepay = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: DateTime(2026, 6, 13),
+    );
+    expect(juneNeedAfterRepay.knownCashOutflow, 520);
+    expect(juneNeedAfterRepay.coveredDebtPayments, 400);
+    expect(juneNeedAfterRepay.uncoveredDebtDue, 0);
+    expect(juneNeedAfterRepay.totalCashRequired, 520);
+
+    // July carries the MYR 500 top-up once on the card's due date.
+    final julyNeed = repository.monthlyFundingNeedForMonth(
+      '2026-07',
+      includePlanned: true,
+      asOf: DateTime(2026, 6, 13),
+    );
+    expect(julyNeed.creditDue, 500);
+    expect(julyNeed.totalCashRequired, 500);
+
+    // Multi-month summary equals sum of individual months.
+    final twoMonth =
+        repository.actualCashFlowSummaryForMonths(const ['2026-06', '2026-07']);
+    final julyFlow = repository.actualCashFlowSummaryForMonth('2026-07');
+    expect(twoMonth.inflow, juneFlow.inflow + julyFlow.inflow);
+    expect(twoMonth.outflow, 520 + julyFlow.outflow);
+
+    // Bank-cash balance projection still reflects real cash balance delta.
+    expect(
+      repository.cashFlowNetBetween(
+        startInclusive: DateTime(2026, 6, 1),
+        endInclusive: DateTime(2026, 6, 30),
+      ),
+      -520,
+    );
+
+    // Excess credit top-up clamps non-debt outflow to 0 without reducing debt outflow.
+    repository = await repository.addTransaction(
+      FinanceTransaction(
+        id: 'extra-topup',
+        type: TransactionType.transfer,
+        accountId: 'card',
+        toAccountId: 'shopee',
+        amount: 300,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 15),
+      ),
+    );
+    final juneWithExcess = repository.actualCashFlowSummaryForMonth('2026-06');
+    expect(juneWithExcess.inflow, 0);
+    expect(juneWithExcess.outflow, 400);
+  });
 }

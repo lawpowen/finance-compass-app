@@ -1004,12 +1004,13 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   /// Actual operating cash flow for the requested months.
   ///
   /// When [accountId] is null (portfolio / report view), includes cash income,
-  /// expenses, adjustments, and cash ↔ credit/loan transfers, excluding
+  /// expenses, adjustments, and cash ↔ credit/loan repayments, excluding
   /// internal asset reallocations between cash and investment/retirement
-  /// accounts. When [accountId] is specified, reflects all movements on that
-  /// cash account. Credit-card purchases are excluded until cash is used to
-  /// repay the card. Planned records are excluded unless [includePlanned] is
-  /// explicitly enabled.
+  /// accounts. Credit-to-cash top-ups (e.g. topping up an e-wallet with a
+  /// credit card) do not inflate inflow; instead they offset that month's
+  /// non-debt cash outflow down to zero so spending the topped-up balance and
+  /// later repaying the card are never counted twice. When [accountId] is
+  /// specified, reflects all movements on that cash account.
   CashFlowSummary actualCashFlowSummaryForMonths(
     Iterable<String> monthKeys, {
     bool includePlanned = false,
@@ -1019,29 +1020,110 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     String? categoryId,
   }) {
     final allowedMonths = monthKeys.toSet();
-    var inflow = 0.0;
-    var outflow = 0.0;
+    if (accountId != null) {
+      var inflow = 0.0;
+      var outflow = 0.0;
+      for (final transaction in _transactions) {
+        if (!allowedMonths.contains(_monthKey(transaction.transactionDate)) ||
+            (cutoffDate != null &&
+                transaction.transactionDate.isAfter(cutoffDate)) ||
+            (!includePlanned &&
+                transaction.status == TransactionStatus.planned) ||
+            (transaction.accountId != accountId &&
+                transaction.toAccountId != accountId) ||
+            (type != null && transaction.type != type) ||
+            (categoryId != null && transaction.categoryId != categoryId)) {
+          continue;
+        }
+        final delta = _actualCashFlowDelta(transaction);
+        if (delta >= 0) {
+          inflow += delta;
+        } else {
+          outflow += -delta;
+        }
+      }
+      return CashFlowSummary(inflow: inflow, outflow: outflow);
+    }
+
+    final monthInflows = <String, double>{};
+    final monthNonDebtOutflows = <String, double>{};
+    final monthDebtOutflows = <String, double>{};
+    final monthCreditTopUps = <String, double>{};
     for (final transaction in _transactions) {
-      if (!allowedMonths.contains(_monthKey(transaction.transactionDate)) ||
+      final key = _monthKey(transaction.transactionDate);
+      if (!allowedMonths.contains(key) ||
           (cutoffDate != null &&
               transaction.transactionDate.isAfter(cutoffDate)) ||
           (!includePlanned &&
               transaction.status == TransactionStatus.planned) ||
-          (accountId != null &&
-              transaction.accountId != accountId &&
-              transaction.toAccountId != accountId) ||
           (type != null && transaction.type != type) ||
           (categoryId != null && transaction.categoryId != categoryId)) {
         continue;
       }
-      final delta = accountId == null
-          ? _operatingCashFlowDelta(transaction)
-          : _actualCashFlowDelta(transaction);
-      if (delta >= 0) {
-        inflow += delta;
-      } else {
-        outflow += -delta;
+      final amount = transactionAmountInBase(transaction);
+      final sourceIsCash = _cashAccountIds.contains(transaction.accountId);
+      switch (transaction.type) {
+        case TransactionType.income:
+        case TransactionType.adjustment:
+          if (!sourceIsCash) break;
+          if (amount >= 0) {
+            monthInflows[key] = (monthInflows[key] ?? 0) + amount;
+          } else {
+            monthNonDebtOutflows[key] =
+                (monthNonDebtOutflows[key] ?? 0) + (-amount);
+          }
+          break;
+        case TransactionType.expense:
+          if (!sourceIsCash) break;
+          if (amount >= 0) {
+            monthNonDebtOutflows[key] =
+                (monthNonDebtOutflows[key] ?? 0) + amount;
+          } else {
+            monthInflows[key] = (monthInflows[key] ?? 0) + (-amount);
+          }
+          break;
+        case TransactionType.transfer:
+          final sourceGroup = _accountReportGroups[transaction.accountId];
+          final targetGroup = _accountReportGroups[transaction.toAccountId];
+          if (sourceGroup == ReportGroup.cash &&
+              targetGroup == ReportGroup.cash) {
+            final delta = transferIncomingAmountInBase(transaction) - amount;
+            if (delta >= 0) {
+              monthInflows[key] = (monthInflows[key] ?? 0) + delta;
+            } else {
+              monthNonDebtOutflows[key] =
+                  (monthNonDebtOutflows[key] ?? 0) + (-delta);
+            }
+          } else if (sourceGroup == ReportGroup.cash &&
+              targetGroup == ReportGroup.credit) {
+            if (amount >= 0) {
+              monthDebtOutflows[key] = (monthDebtOutflows[key] ?? 0) + amount;
+            } else {
+              monthInflows[key] = (monthInflows[key] ?? 0) + (-amount);
+            }
+          } else if (sourceGroup == ReportGroup.credit &&
+              targetGroup == ReportGroup.cash) {
+            final incoming = transferIncomingAmountInBase(transaction);
+            if (incoming >= 0) {
+              monthCreditTopUps[key] =
+                  (monthCreditTopUps[key] ?? 0) + incoming;
+            } else {
+              monthNonDebtOutflows[key] =
+                  (monthNonDebtOutflows[key] ?? 0) + (-incoming);
+            }
+          }
+          break;
       }
+    }
+
+    var inflow = 0.0;
+    var outflow = 0.0;
+    for (final key in allowedMonths) {
+      inflow += monthInflows[key] ?? 0;
+      final nonDebt = monthNonDebtOutflows[key] ?? 0;
+      final debt = monthDebtOutflows[key] ?? 0;
+      final topUp = monthCreditTopUps[key] ?? 0;
+      outflow += debt + (nonDebt - topUp).clamp(0.0, double.infinity);
     }
     return CashFlowSummary(inflow: inflow, outflow: outflow);
   }
@@ -2796,34 +2878,6 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     for (final account in _accounts)
       account.id: account.effectiveReportGroup,
   };
-
-  double _operatingCashFlowDelta(FinanceTransaction transaction) {
-    final amount = transactionAmountInBase(transaction);
-    final sourceIsCash = _cashAccountIds.contains(transaction.accountId);
-    switch (transaction.type) {
-      case TransactionType.income:
-      case TransactionType.adjustment:
-        return sourceIsCash ? amount : 0;
-      case TransactionType.expense:
-        return sourceIsCash ? -amount : 0;
-      case TransactionType.transfer:
-        final sourceGroup = _accountReportGroups[transaction.accountId];
-        final targetGroup = _accountReportGroups[transaction.toAccountId];
-        if (sourceGroup == ReportGroup.cash &&
-            targetGroup == ReportGroup.cash) {
-          return transferIncomingAmountInBase(transaction) - amount;
-        }
-        if (sourceGroup == ReportGroup.cash &&
-            targetGroup == ReportGroup.credit) {
-          return -amount;
-        }
-        if (sourceGroup == ReportGroup.credit &&
-            targetGroup == ReportGroup.cash) {
-          return transferIncomingAmountInBase(transaction);
-        }
-        return 0;
-    }
-  }
 
   double _actualCashFlowDelta(FinanceTransaction transaction) {
     final amount = transactionAmountInBase(transaction);

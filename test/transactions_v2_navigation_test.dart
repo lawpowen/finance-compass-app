@@ -1407,6 +1407,168 @@ void main() {
     expect(find.text('流入 MYR 3,500'), findsOneWidget);
     expect(find.text('流出 MYR 1,600'), findsOneWidget);
   });
+
+  testWidgets(
+      'credit-to-cash top-up offsets current and historical cash outflow without fake inflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    var repository = await FinanceRepository.load(database);
+    final now = DateTime.now();
+    final previousMonth = DateTime(now.year, now.month - 1, 1);
+    for (final account in const [
+      Account(
+        id: 'bank',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 10000,
+        currentBalance: 10000,
+      ),
+      Account(
+        id: 'shopee',
+        name: 'ShopeePay',
+        accountType: AccountType.eWallet,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 0,
+        currentBalance: 0,
+      ),
+      Account(
+        id: 'card',
+        name: '返现信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+
+    repository = await repository.addTransactions([
+      // Previous month: card bill 400 (due this month) + salary 3000 + top-up 500 + shopee spend 500 + bank spend 100.
+      FinanceTransaction(
+        id: 'prev-card-bill',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 10),
+        description: '上月刷卡',
+      ),
+      FinanceTransaction(
+        id: 'prev-salary',
+        type: TransactionType.income,
+        accountId: 'bank',
+        amount: 3000,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 1),
+        description: '上月工资',
+      ),
+      FinanceTransaction(
+        id: 'prev-topup',
+        type: TransactionType.transfer,
+        accountId: 'card',
+        toAccountId: 'shopee',
+        amount: 500,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 5),
+        description: '上月刷卡充钱包',
+      ),
+      FinanceTransaction(
+        id: 'prev-shopee-spend',
+        type: TransactionType.expense,
+        accountId: 'shopee',
+        amount: 500,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 6),
+        description: '上月钱包消费',
+      ),
+      FinanceTransaction(
+        id: 'prev-bank-spend',
+        type: TransactionType.expense,
+        accountId: 'bank',
+        amount: 100,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 7),
+        description: '上月银行消费',
+      ),
+      // Current month: top-up 500 + shopee spend 500 + bank spend 100.
+      FinanceTransaction(
+        id: 'cur-topup',
+        type: TransactionType.transfer,
+        accountId: 'card',
+        toAccountId: 'shopee',
+        amount: 500,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(now.year, now.month, 2),
+        description: '本月刷卡充钱包',
+      ),
+      FinanceTransaction(
+        id: 'cur-shopee-spend',
+        type: TransactionType.expense,
+        accountId: 'shopee',
+        amount: 500,
+        currency: 'MYR',
+        transactionDate: DateTime(now.year, now.month, 3),
+        description: '本月钱包消费',
+      ),
+      FinanceTransaction(
+        id: 'cur-bank-spend',
+        type: TransactionType.expense,
+        accountId: 'bank',
+        amount: 100,
+        currency: 'MYR',
+        transactionDate: DateTime(now.year, now.month, 4),
+        description: '本月银行消费',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          financeRepositoryProvider.overrideWith(
+            () => _TestRepositoryNotifier(repository),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildFinanceTheme(
+            AppThemeStyle.monochrome,
+          ).copyWith(splashFactory: NoSplash.splashFactory),
+          home: Scaffold(body: TransactionsV2Screen(repository: repository)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Current month: due card bill = 400 (prev spend) + 500 (prev top-up) = 900;
+    // current month knownCashOutflow = 100 (500 shopee spend offset by 500 top-up).
+    await tester.tap(find.byKey(const Key('basis-card-cash')));
+    await tester.pumpAndSettle();
+    expect(_selectedBasisValue(tester), 'MYR 1,000');
+    expect(find.text('已知流出 MYR 100'), findsOneWidget);
+    expect(find.text('尚未安排 MYR 900'), findsOneWidget);
+
+    // Historical month (previous month): inflow 3,000 (not 3,500), outflow 100 (not 600).
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('历史实际流出'), findsOneWidget);
+    expect(_selectedBasisValue(tester), 'MYR 100');
+    expect(find.text('流入 MYR 3,000'), findsOneWidget);
+    expect(find.text('流出 MYR 100'), findsOneWidget);
+  });
 }
 
 String _selectedBasisValue(WidgetTester tester) {

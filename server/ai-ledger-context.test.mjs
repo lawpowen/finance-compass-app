@@ -222,3 +222,31 @@ test('monthly operating cash flow excludes transfers and redemptions between cas
   assert.equal(overview.cash_out, 600);
   assert.equal(overview.cash_net, 2400);
 });
+
+test('credit-to-cash top-ups offset monthly non-debt cash outflow without inflating cash_in or reducing debt repayments', () => {
+  const snapshot = ledger({
+    accounts: [
+      account('bank', 'bankSaving', 'cash', 5000),
+      account('shopee', 'eWallet', 'cash', 0),
+      account('card', 'creditCard', 'credit', -500, 'MYR', { statement_day: 25, payment_due_day: 14 }),
+    ],
+    transactions: [
+      tx('salary', 'bank', '2026-11-01', 'income', 3000),
+      tx('topup', 'card', '2026-11-05', 'transfer', 500, { to_account_id: 'shopee' }),
+      tx('shopee-spend', 'shopee', '2026-11-06', 'expense', 500),
+      tx('bank-spend', 'bank', '2026-11-07', 'expense', 120),
+      tx('repay-prev', 'bank', '2026-11-12', 'transfer', 400, { to_account_id: 'card' }),
+    ],
+  });
+  const { summary } = createAiLedgerContext(snapshot, { asOf });
+  assert.equal(summary.current_month.cash_in, 3000);
+  assert.equal(summary.current_month.cash_out, 520);
+  assert.equal(summary.current_month.cash_net, 2480);
+
+  // Excess top-up clamps non-debt outflow to 0 while keeping debt repayment (400) intact.
+  snapshot.transactions.push(tx('extra-topup', 'card', '2026-11-15', 'transfer', 300, { to_account_id: 'shopee' }));
+  const excess = createAiLedgerContext(snapshot, { asOf }).summary;
+  assert.equal(excess.current_month.cash_in, 3000);
+  assert.equal(excess.current_month.cash_out, 400);
+  assert.equal(excess.current_month.cash_net, 2600);
+});
