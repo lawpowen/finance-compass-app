@@ -112,3 +112,34 @@ test('dated opening and reversal keep older unpaid statements distinct from the 
   assert.equal(summary.open_total, 140);
   assert.equal(view([a], txs, '2026-11-20').pressure30().total_base, 140);
 });
+
+test('card-settled credit accounts are excluded from pressure30 total and listed as deferred while keeping scheduled bank payments', () => {
+  const bank = { id: 'bank', name: 'Bank', account_type: 'bankSaving', report_group: 'cash', currency: 'MYR', initial_balance: 5000, current_balance: 5000 };
+  const mainCard = card('MainCard', 25, 14, -400);
+  const payLater = card('PayLater', 25, 15, -260);
+  const txs = [
+    expense('c1', 'MainCard', 400, '2026-10-10'),
+    expense('p1', 'PayLater', 260, '2026-10-12'),
+  ];
+  const meta = { credit_card_exclude_cash_funding_PayLater: 'true' };
+  const debt = view([bank, mainCard, payLater], txs, '2026-11-10', meta);
+
+  const cards = debt.cards();
+  assert.equal(cards.find((c) => c.name === 'PayLater').excluded_from_cash_funding, true);
+  assert.equal(cards.find((c) => c.name === 'MainCard').excluded_from_cash_funding, false);
+
+  const pressure = debt.pressure30();
+  assert.equal(pressure.total_base, 400);
+  assert.deepEqual(pressure.items.map((i) => [i.name, i.kind, i.amount]), [['MainCard', 'uncovered_credit_due', 400]]);
+  assert.deepEqual(pressure.deferred_credit_items, [
+    { name: 'PayLater', kind: 'card_settled_credit_due', currency: 'MYR', amount: 260, amount_base: 260 },
+  ]);
+
+  // Explicit planned bank-cash payment to PayLater still counts as cash pressure.
+  const plannedCash = transfer('p2', 'bank', 'PayLater', 100, '2026-11-15', { status: 'planned' });
+  const pressureWithBankPlan = view([bank, mainCard, payLater], [...txs, plannedCash], '2026-11-10', meta).pressure30();
+  assert.equal(pressureWithBankPlan.total_base, 500);
+  assert.deepEqual(pressureWithBankPlan.deferred_credit_items, [
+    { name: 'PayLater', kind: 'card_settled_credit_due', currency: 'MYR', amount: 160, amount_base: 160 },
+  ]);
+});

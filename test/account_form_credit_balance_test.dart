@@ -8,6 +8,7 @@ import 'package:finance_app/src/core/providers/database_provider.dart';
 import 'package:finance_app/src/core/settings/app_theme_style.dart';
 import 'package:finance_app/src/core/theme/finance_theme.dart';
 import 'package:finance_app/src/features/accounts/account_form_dialog.dart';
+import 'package:finance_app/src/features/accounts/credit_card_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -243,5 +244,72 @@ void main() {
       expect(find.text('请输入有效金额'), findsOneWidget);
       expect(find.text('信用卡余额'), findsOneWidget);
     }
+  });
+
+  testWidgets(
+      'editing a credit card can mark it as card-settled and displays pill in detail screen',
+      (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    var repo = await FinanceRepository.load(db);
+    repo = await repo.addAccount(_card(-260));
+    final reloaded = await FinanceRepository.load(db);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: buildFinanceTheme(AppThemeStyle.monochrome),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => showDialog<Account>(
+                  context: context,
+                  builder: (_) => AccountFormDialog.edit(
+                    reloaded.accounts.single,
+                    reloaded,
+                  ),
+                ),
+                child: const Text('打开编辑'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('打开编辑'));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('credit-card-exclude-cash-funding-switch'));
+    await tester.scrollUntilVisible(
+      toggle,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await _save(tester);
+
+    final afterSave = await FinanceRepository.load(db);
+    expect(afterSave.isCreditCardExcludedFromCashFunding('card'), isTrue);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          key: const ValueKey('detail-app'),
+          theme: buildFinanceTheme(AppThemeStyle.monochrome),
+          home: CreditCardDetailScreen(
+            account: afterSave.accounts.single,
+            repository: afterSave,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('credit-card-deferred-funding-pill')), findsOneWidget);
+    expect(find.text('转卡结算'), findsOneWidget);
   });
 }

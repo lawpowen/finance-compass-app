@@ -494,4 +494,200 @@ void main() {
     expect(afterRepaymentsWithPlanned.uncoveredDebtDue, 0);
     expect(afterRepaymentsWithPlanned.totalCashRequired, 1120);
   });
+
+  test(
+      'credit accounts marked as settled by another card are excluded from cash funding and forecast until transferred or paid in cash',
+      () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    var repository = await FinanceRepository.load(db);
+    for (final account in const [
+      Account(
+        id: 'cash',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 5000,
+        currentBalance: 5000,
+      ),
+      Account(
+        id: 'card',
+        name: '主力信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+      Account(
+        id: 'paylater',
+        name: 'LazPayLater',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 3000,
+        statementDay: 25,
+        paymentDueDay: 15,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+
+    repository =
+        await repository.setCreditCardExcludedFromCashFunding('paylater', true);
+    expect(repository.isCreditCardExcludedFromCashFunding('paylater'), isTrue);
+    expect(repository.isCreditCardExcludedFromCashFunding('card'), isFalse);
+
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'card-bill',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 5, 10),
+      ),
+      FinanceTransaction(
+        id: 'paylater-bill',
+        type: TransactionType.expense,
+        accountId: 'paylater',
+        amount: 260,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 5, 12),
+      ),
+      FinanceTransaction(
+        id: 'cash-spend',
+        type: TransactionType.expense,
+        accountId: 'cash',
+        amount: 120,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 6, 5),
+      ),
+    ]);
+
+    final asOf = DateTime(2026, 6, 10);
+    final beforeTransfer = repository.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: asOf,
+    );
+    expect(beforeTransfer.knownCashOutflow, 120);
+    expect(beforeTransfer.creditDue, 400);
+    expect(beforeTransfer.uncoveredDebtDue, 400);
+    expect(beforeTransfer.totalCashRequired, 520);
+    expect(beforeTransfer.deferredCreditDue, 260);
+
+    final forecast = repository.cashForecast(
+      asOf: asOf,
+      endInclusive: DateTime(2026, 6, 30),
+    );
+    expect(forecast.creditDue, 400);
+    expect(forecast.uncoveredCreditDue, 400);
+    expect(forecast.deferredCreditDue, 260);
+    // Opening cash after June 5 expense (5000 - 120 = 4880) minus only card's 400.
+    expect(forecast.endingCash, 4480);
+
+    // Reminders still include PayLater so the user does not miss paying it by card.
+    final reminders = repository.creditCardPaymentReminders(asOf: asOf);
+    expect(
+      reminders.map((r) => (r.account.id, r.amountDue)),
+      containsAll([('card', 400.0), ('paylater', 260.0)]),
+    );
+
+    // Paying PayLater via the main credit card clears deferred due in June
+    // and moves the MYR 260 obligation into the main card's July due cycle.
+    final afterCardTransfer = await repository.addTransaction(
+      FinanceTransaction(
+        id: 'card-pays-paylater',
+        type: TransactionType.transfer,
+        accountId: 'card',
+        toAccountId: 'paylater',
+        amount: 260,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 12),
+      ),
+    );
+    final juneAfterCard = afterCardTransfer.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: DateTime(2026, 6, 13),
+    );
+    expect(juneAfterCard.deferredCreditDue, 0);
+    expect(juneAfterCard.totalCashRequired, 520);
+
+    final julyAfterCard = afterCardTransfer.monthlyFundingNeedForMonth(
+      '2026-07',
+      includePlanned: true,
+      asOf: DateTime(2026, 6, 13),
+    );
+    expect(julyAfterCard.creditDue, 260);
+    expect(julyAfterCard.totalCashRequired, 260);
+
+    // Separately, paying the excluded PayLater directly with cash counts once
+    // in knownCashOutflow and clears deferredCreditDue.
+    final dbCash = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(dbCash.close);
+    var cashRepo = await FinanceRepository.load(dbCash);
+    for (final account in const [
+      Account(
+        id: 'cash',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 5000,
+        currentBalance: 5000,
+      ),
+      Account(
+        id: 'paylater',
+        name: 'LazPayLater',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 3000,
+        statementDay: 25,
+        paymentDueDay: 15,
+      ),
+    ]) {
+      cashRepo = await cashRepo.addAccount(account);
+    }
+    cashRepo =
+        await cashRepo.setCreditCardExcludedFromCashFunding('paylater', true);
+    cashRepo = await cashRepo.addTransactions([
+      FinanceTransaction(
+        id: 'pl-bill',
+        type: TransactionType.expense,
+        accountId: 'paylater',
+        amount: 260,
+        currency: 'MYR',
+        transactionDate: DateTime(2026, 5, 12),
+      ),
+      FinanceTransaction(
+        id: 'cash-pays-pl',
+        type: TransactionType.transfer,
+        accountId: 'cash',
+        toAccountId: 'paylater',
+        amount: 260,
+        currency: 'MYR',
+        toCurrency: 'MYR',
+        transactionDate: DateTime(2026, 6, 12),
+      ),
+    ]);
+    final cashPaid = cashRepo.monthlyFundingNeedForMonth(
+      '2026-06',
+      includePlanned: false,
+      asOf: DateTime(2026, 6, 13),
+    );
+    expect(cashPaid.knownCashOutflow, 260);
+    expect(cashPaid.creditDue, 0);
+    expect(cashPaid.deferredCreditDue, 0);
+    expect(cashPaid.totalCashRequired, 260);
+  });
 }

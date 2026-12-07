@@ -301,7 +301,7 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
             ? '流入和流出按所选月份及筛选条件统计。筛选账户时，只计算所选现金账户的变动。全月需准备现金独立统计。'
             : fundingNeed == null
                 ? '统计历史月份现金账户的流入和流出。信用卡与贷款还款按现金支付金额计入。「包含预计」会计入本期预计交易。'
-                : '需准备现金包括本月现金账户支出，以及到期信用卡和贷款还款（已安排的还款不会重复计入），不包含转入理财、投资、退休或其他现金账户的资金划转。这个总额不会随下方筛选变化。',
+                : '需准备现金包括本月现金账户支出，以及到期信用卡和贷款还款（已安排的还款不会重复计入），不包含转入理财、投资、退休或其他现金账户的资金划转，以及已设为「通常由其他信用卡支付」账户的待转卡金额。这个总额不会随下方筛选变化。',
         _TransactionBasis.committed =>
           '按所选月末逐户统计欠款。选择类型或类别时，显示筛选流水在本月增加或减少的欠款。「包含预计」加入所选月份的预计交易。',
       },
@@ -388,7 +388,8 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
             '${hasActiveFilters ? '全月需准备现金 ${compassMoney(fundingNeed.totalCashRequired, currency: baseCurrency, decimals: 0)} · ' : ''}'
             '到期信用 ${compassMoney(fundingNeed.creditDue, currency: baseCurrency, decimals: 0)} · '
             '到期贷款 ${compassMoney(fundingNeed.loanDue, currency: baseCurrency, decimals: 0)} · '
-            '已安排 ${compassMoney(fundingNeed.coveredDebtPayments, currency: baseCurrency, decimals: 0)}',
+            '已安排 ${compassMoney(fundingNeed.coveredDebtPayments, currency: baseCurrency, decimals: 0)}'
+            '${fundingNeed.deferredCreditDue >= 0.005 ? ' · 待转卡 ${compassMoney(fundingNeed.deferredCreditDue, currency: baseCurrency, decimals: 0)}' : ''}',
             key: const Key('monthly-funding-need-note'),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontFeatures: compassTabularFigures,

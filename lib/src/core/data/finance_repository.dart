@@ -1172,6 +1172,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       loanDue: loanDue,
       coveredDebtPayments:
           (cardFunding.due - cardFunding.uncovered) + (loanDue - loanUncovered),
+      deferredCreditDue: cardFunding.deferredUncovered,
     );
   }
 
@@ -1189,6 +1190,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
           includePlanned: includePlanned,
           accounts: _accounts,
           transactions: _transactions,
+          excludedCardIds: _excludedCashFundingCardIds,
           balanceAt: accountBalanceAt,
           convertToBase: convertToBase);
 
@@ -1446,6 +1448,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       return null;
     }
     await database.deleteMetaValue(_accountReconciliationKey(accountId));
+    await database.deleteMetaValue(_creditCardExcludeCashFundingKey(accountId));
     return _refreshWithGoalSync();
   }
 
@@ -2836,6 +2839,33 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     return 'account_reconciled_month_$accountId';
   }
 
+  String _creditCardExcludeCashFundingKey(String accountId) {
+    return 'credit_card_exclude_cash_funding_$accountId';
+  }
+
+  bool isCreditCardExcludedFromCashFunding(String accountId) =>
+      _metaValues[_creditCardExcludeCashFundingKey(accountId)] == 'true';
+
+  Set<String> get _excludedCashFundingCardIds => {
+        for (final account in _accounts)
+          if (account.accountType == AccountType.creditCard &&
+              isCreditCardExcludedFromCashFunding(account.id))
+            account.id,
+      };
+
+  Future<FinanceRepository> setCreditCardExcludedFromCashFunding(
+    String accountId,
+    bool excluded,
+  ) async {
+    final key = _creditCardExcludeCashFundingKey(accountId);
+    if (excluded) {
+      await database.setMetaValue(key, 'true');
+    } else {
+      await database.deleteMetaValue(key);
+    }
+    return refresh();
+  }
+
   String _creditCardStatementAmountsKey(String accountId) {
     return 'credit_card_statement_amounts_${accountId}_json';
   }
@@ -3014,6 +3044,7 @@ class MonthlyFundingNeed {
     required this.creditDue,
     required this.loanDue,
     required this.coveredDebtPayments,
+    this.deferredCreditDue = 0,
   });
 
   final String monthKey;
@@ -3024,6 +3055,10 @@ class MonthlyFundingNeed {
 
   /// Portion of [totalDebtDue] already represented by a payment transaction.
   final double coveredDebtPayments;
+
+  /// Uncovered due amount on credit accounts marked as settled by another card
+  /// (excluded from [creditDue] and [totalCashRequired]).
+  final double deferredCreditDue;
 
   double get totalDebtDue => creditDue + loanDue;
 

@@ -91,6 +91,8 @@ export function createAiDebtView(snapshot, { asOf, convert, balanceAt, index = d
   const actualBalance = (a) => a.account_type === 'loan' && parseDay(a.loan_start_date) > today ? 0
     : legacy ? balanceAsOf(a, rows(a.id), today) : balanceAt(a.id, asOf);
   const common = (a) => ({ name: sanitizeLedgerText(a.name), currency: unit(a.currency), is_active: a.is_active !== false });
+  const isExcludedFromCashFunding = (card) =>
+    snapshot.meta?.[`credit_card_exclude_cash_funding_${card.id}`] === 'true';
 
   function cardView(card, months) {
     const entries = rows(card.id);
@@ -98,6 +100,7 @@ export function createAiDebtView(snapshot, { asOf, convert, balanceAt, index = d
     const current = card.current_balance ?? balance;
     const view = {
       ...common(card), statement_day: card.statement_day ?? null, payment_due_day: card.payment_due_day ?? null,
+      excluded_from_cash_funding: isExcludedFromCashFunding(card),
       estimated: !complete(card), outstanding: money(Math.max(0, -balance)), committed_outstanding: money(Math.max(0, -current)),
       recent_entries: recentCardEntries(card, entries, today),
     };
@@ -171,7 +174,7 @@ export function createAiDebtView(snapshot, { asOf, convert, balanceAt, index = d
     loans: () => loanViews().map(({ result }) => result),
     pressure30() {
       if (pressure) return pressure;
-      const items = [], totals = new Map(), missing = new Set(), unknownLoans = [];
+      const items = [], deferredItems = [], totals = new Map(), missing = new Set(), unknownLoans = [];
       function add(account, kind, amount, currency) {
         const value = money(amount);
         if (!value) return;
@@ -184,7 +187,21 @@ export function createAiDebtView(snapshot, { asOf, convert, balanceAt, index = d
       const plans = plannedCardTransfers(snapshot.transactions ?? [], accounts, today, end);
       for (const card of cardAccounts) {
         const funding = cardFunding(card, rows(card.id), plans.get(card.id) ?? [], accounts, today, end, actualBalance(card));
-        add(card, 'uncovered_credit_due', funding.reserve, card.currency);
+        if (isExcludedFromCashFunding(card)) {
+          const reserveValue = money(funding.reserve);
+          if (reserveValue) {
+            const currency = unit(card.currency);
+            deferredItems.push({
+              name: sanitizeLedgerText(card.name),
+              kind: 'card_settled_credit_due',
+              currency,
+              amount: reserveValue,
+              amount_base: base(reserveValue, currency),
+            });
+          }
+        } else {
+          add(card, 'uncovered_credit_due', funding.reserve, card.currency);
+        }
         for (const [currency, amount] of funding.cash) add(card, 'scheduled_bank_payment', amount, currency);
       }
       loanViews().forEach(({ due, result }, i) => {
@@ -194,7 +211,7 @@ export function createAiDebtView(snapshot, { asOf, convert, balanceAt, index = d
       const byCurrency = [...totals].map(([currency, n]) => ({ currency, amount: money(n), amount_base: base(n, currency) }));
       pressure = { from: asOf, through: endKey, includes_overdue: true, by_currency: byCurrency,
         total_base: missing.size || unknownLoans.length ? null : money(byCurrency.reduce((sum, x) => sum + x.amount_base, 0)),
-        unpriced_currencies: [...missing], unscheduled_loans: unknownLoans, items };
+        unpriced_currencies: [...missing], unscheduled_loans: unknownLoans, items, deferred_credit_items: deferredItems };
       return pressure;
     },
   };

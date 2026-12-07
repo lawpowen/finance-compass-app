@@ -67,7 +67,13 @@ List<CreditCardPaymentReminder> buildCreditCardPaymentReminders({
   return result;
 }
 
-typedef _DebtFunding = ({double due, double uncovered});
+typedef _DebtFunding = ({
+  double due,
+  double uncovered,
+  double deferredDue,
+  double deferredUncovered,
+});
+typedef _CardTimelineFunding = ({double due, double uncovered});
 typedef _ForecastPoint = ({double balance, _DebtFunding cardFunding});
 
 /// The opening balance is the actual cash balance at the end of [asOf].
@@ -86,7 +92,15 @@ class CashFundingForecast {
   _ForecastPoint _at(DateTime date) {
     final day = _fundingDay(date);
     if (!day.isAfter(asOf)) {
-      return (balance: openingCash, cardFunding: (due: 0.0, uncovered: 0.0));
+      return (
+        balance: openingCash,
+        cardFunding: (
+          due: 0.0,
+          uncovered: 0.0,
+          deferredDue: 0.0,
+          deferredUncovered: 0.0,
+        ),
+      );
     }
     final end = day.isAfter(endInclusive) ? endInclusive : day;
     return _points.putIfAbsent(end, () => _project(end));
@@ -96,6 +110,8 @@ class CashFundingForecast {
   double get endingCash => balanceAt(endInclusive);
   double get creditDue => _at(endInclusive).cardFunding.due;
   double get uncoveredCreditDue => _at(endInclusive).cardFunding.uncovered;
+  double get deferredCreditDue =>
+      _at(endInclusive).cardFunding.deferredUncovered;
 }
 
 /// Project cash at each maturity. Statement-specific replacement rights allow
@@ -109,12 +125,14 @@ class _CardFundingWindow {
     required this.includePlanned,
     required Iterable<Account> accounts,
     required Iterable<FinanceTransaction> transactions,
+    Set<String> excludedCardIds = const {},
     required this.balanceAt,
     required this.convertToBase,
   })  : _cards = {
           for (final a in accounts)
             if (a.accountType == AccountType.creditCard) a.id: a,
         },
+        _excludedCardIds = excludedCardIds,
         _cash = {
           for (final a in accounts)
             if (a.effectiveReportGroup == ReportGroup.cash) a.id,
@@ -139,6 +157,7 @@ class _CardFundingWindow {
   final bool includeOverdue;
   final bool includePlanned;
   final Map<String, Account> _cards;
+  final Set<String> _excludedCardIds;
   final Set<String> _cash;
   final double Function(String, DateTime) balanceAt;
   final double Function(double, String) convertToBase;
@@ -154,6 +173,7 @@ class _CardFundingWindow {
     final histories = [
       for (final card in _cards.values)
         (
+          cardId: card.id,
           currency: card.currency,
           points: _timelineForCard(card, _fundingDayEnd(end))
         ),
@@ -161,18 +181,33 @@ class _CardFundingWindow {
     return (date) {
       var due = 0.0;
       var uncovered = 0.0;
+      var deferredDue = 0.0;
+      var deferredUncovered = 0.0;
       for (final history in histories) {
         final point =
             history.points.where((p) => !p.day.isAfter(date)).lastOrNull;
         if (point == null) continue;
-        due += convertToBase(point.funding.due, history.currency);
-        uncovered += convertToBase(point.funding.uncovered, history.currency);
+        final dueInBase = convertToBase(point.funding.due, history.currency);
+        final uncoveredInBase =
+            convertToBase(point.funding.uncovered, history.currency);
+        if (_excludedCardIds.contains(history.cardId)) {
+          deferredDue += dueInBase;
+          deferredUncovered += uncoveredInBase;
+        } else {
+          due += dueInBase;
+          uncovered += uncoveredInBase;
+        }
       }
-      return (due: due, uncovered: uncovered);
+      return (
+        due: due,
+        uncovered: uncovered,
+        deferredDue: deferredDue,
+        deferredUncovered: deferredUncovered,
+      );
     };
   }
 
-  List<({DateTime day, _DebtFunding funding})> _timelineForCard(
+  List<({DateTime day, _CardTimelineFunding funding})> _timelineForCard(
       Account card, DateTime end) {
     if (!card.hasCompleteCreditCardProfile && !includeOverdue) return [];
     final rows = <FinanceTransaction>[];
@@ -293,7 +328,7 @@ class _CardFundingWindow {
     }
 
     final days = events.keys.toList()..sort();
-    final history = <({DateTime day, _DebtFunding funding})>[];
+    final history = <({DateTime day, _CardTimelineFunding funding})>[];
     final replaceable = <DateTime, double>{};
     var reserved = 0.0;
     var grossObligation = 0.0;

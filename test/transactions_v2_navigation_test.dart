@@ -1159,6 +1159,115 @@ void main() {
     );
     expect(find.textContaining('这个总额不会随下方筛选变化。'), findsOneWidget);
   });
+
+  testWidgets(
+      'actual cash funding need card excludes card-settled PayLater and shows deferred hint',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    var repository = await FinanceRepository.load(database);
+    final now = DateTime.now();
+    final previousMonth = DateTime(now.year, now.month - 1, 1);
+    for (final account in const [
+      Account(
+        id: 'cash',
+        name: '银行活期',
+        accountType: AccountType.bankSaving,
+        reportGroup: ReportGroup.cash,
+        currency: 'MYR',
+        initialBalance: 10000,
+        currentBalance: 10000,
+      ),
+      Account(
+        id: 'card',
+        name: '主力信用卡',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 5000,
+        statementDay: 25,
+        paymentDueDay: 14,
+      ),
+      Account(
+        id: 'paylater',
+        name: 'SPayLater',
+        accountType: AccountType.creditCard,
+        reportGroup: ReportGroup.credit,
+        currency: 'MYR',
+        currentBalance: 0,
+        creditLimit: 3000,
+        statementDay: 25,
+        paymentDueDay: 15,
+      ),
+    ]) {
+      repository = await repository.addAccount(account);
+    }
+    repository =
+        await repository.setCreditCardExcludedFromCashFunding('paylater', true);
+    repository = await repository.addTransactions([
+      FinanceTransaction(
+        id: 'card-bill',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 400,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 10),
+        description: '主力卡刷卡',
+      ),
+      FinanceTransaction(
+        id: 'paylater-bill',
+        type: TransactionType.expense,
+        accountId: 'paylater',
+        amount: 260,
+        currency: 'MYR',
+        transactionDate: DateTime(previousMonth.year, previousMonth.month, 12),
+        description: 'PayLater 账单',
+      ),
+      FinanceTransaction(
+        id: 'cash-spend',
+        type: TransactionType.expense,
+        accountId: 'cash',
+        amount: 100,
+        currency: 'MYR',
+        transactionDate: DateTime(now.year, now.month, 2),
+        description: '当月现金支出',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          financeRepositoryProvider.overrideWith(
+            () => _TestRepositoryNotifier(repository),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildFinanceTheme(
+            AppThemeStyle.monochrome,
+          ).copyWith(splashFactory: NoSplash.splashFactory),
+          home: Scaffold(body: TransactionsV2Screen(repository: repository)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('basis-card-cash')));
+    await tester.pumpAndSettle();
+
+    expect(_selectedBasisValue(tester), 'MYR 500');
+    expect(find.text('已知流出 MYR 100'), findsOneWidget);
+    expect(find.text('尚未安排 MYR 400'), findsOneWidget);
+    final note = tester
+        .widget<Text>(find.byKey(const Key('monthly-funding-need-note')))
+        .data!;
+    expect(note, contains('待转卡 MYR 260'));
+  });
 }
 
 String _selectedBasisValue(WidgetTester tester) {

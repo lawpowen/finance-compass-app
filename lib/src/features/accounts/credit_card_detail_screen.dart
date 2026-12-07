@@ -238,9 +238,24 @@ class _CreditCardDetailScreenState
                           ),
                         ),
                         const SizedBox(height: 8),
-                        _StatusPill(
-                          label: display.statusLabel,
-                          color: display.color,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _StatusPill(
+                              label: display.statusLabel,
+                              color: display.color,
+                            ),
+                            if (liveRepository
+                                .isCreditCardExcludedFromCashFunding(
+                                    liveAccount.id))
+                              _StatusPill(
+                                key: const Key(
+                                    'credit-card-deferred-funding-pill'),
+                                label: '转卡结算',
+                                color: Theme.of(context).colorScheme.secondary,
+                              ),
+                          ],
                         ),
                         if (!isSelectedStatement &&
                             summary.openStatements.length > 1)
@@ -1067,7 +1082,7 @@ class _PurchaseRow extends StatelessWidget {
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
+  const _StatusPill({super.key, required this.label, required this.color});
   final String label;
   final Color color;
 

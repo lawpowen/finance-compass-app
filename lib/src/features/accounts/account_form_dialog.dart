@@ -19,12 +19,16 @@ class AccountFormDialog extends StatefulWidget {
     this.defaultCurrency = baseCurrencyCode,
     this.hasEconomicHistory = false,
     this.onSetActive,
+    this.initialExcludeFromCashFunding = false,
+    this.onSetExcludeFromCashFunding,
   });
 
   final Account? initialAccount;
   final String defaultCurrency;
   final bool hasEconomicHistory;
   final Future<void> Function(bool active)? onSetActive;
+  final bool initialExcludeFromCashFunding;
+  final Future<void> Function(bool excluded)? onSetExcludeFromCashFunding;
 
   static Widget edit(Account initial, FinanceRepository repository) =>
       Consumer(builder: (context, ref, _) {
@@ -47,6 +51,11 @@ class AccountFormDialog extends StatefulWidget {
           onSetActive: (active) => ref
               .read(accountMutationsProvider.notifier)
               .setActive(account.id, active),
+          initialExcludeFromCashFunding:
+              live.isCreditCardExcludedFromCashFunding(account.id),
+          onSetExcludeFromCashFunding: (excluded) => ref
+              .read(accountMutationsProvider.notifier)
+              .setCreditCardExcludedFromCashFunding(account.id, excluded),
           hasEconomicHistory: live.transactions.any((t) =>
                   t.accountId == account.id || t.toAccountId == account.id) ||
               live.snapshots.any((s) => s.accountId == account.id),
@@ -80,6 +89,7 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
   late DateTime loanStartDate;
   late DateTime loanTrackingStartDate;
   late LoanRepaymentMethod loanRepaymentMethod;
+  late bool excludeFromCashFunding;
 
   bool _savingStatus = false;
 
@@ -148,6 +158,7 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
         account?.loanRepaymentMethod ?? LoanRepaymentMethod.equalInstallment;
     accountType = account?.accountType ?? AccountType.cash;
     reportGroup = account?.effectiveReportGroup ?? ReportGroup.cash;
+    excludeFromCashFunding = widget.initialExcludeFromCashFunding;
   }
 
   @override
@@ -416,6 +427,22 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                       validator: _dayRequired,
                     ),
                   ),
+                  if (isEdit && widget.onSetExcludeFromCashFunding != null) ...[
+                    const SizedBox(height: 8),
+                    SwitchListTile.adaptive(
+                      key: const Key('credit-card-exclude-cash-funding-switch'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('通常由其他信用卡支付'),
+                      subtitle: const Text(
+                        '开启后不直接计入「需准备现金」和现金预测，待用信用卡付清后随该卡账单统计',
+                      ),
+                      value: excludeFromCashFunding,
+                      onChanged: _savingStatus
+                          ? null
+                          : (value) =>
+                              setState(() => excludeFromCashFunding = value),
+                    ),
+                  ],
                 ] else if (isLoan) ...[
                   const SizedBox(height: 16),
                   const CompassHelpHeading(
@@ -639,8 +666,8 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
     }
   }
 
-  void _submit() {
-    if (!formKey.currentState!.validate()) {
+  Future<void> _submit() async {
+    if (_savingStatus || !formKey.currentState!.validate()) {
       return;
     }
     if (accountType == AccountType.loan &&
@@ -694,46 +721,64 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
           : double.parse(currentBalanceController.text.trim());
     }
     final quotedPayment = _optionalDouble(loanQuotedPaymentController.text);
-    Navigator.of(context).pop(
-      Account(
-        id: widget.initialAccount?.id ?? buildId('acc'),
-        name: nameController.text.trim(),
-        accountType: accountType,
-        reportGroup: reportGroup,
-        currency: widget.hasEconomicHistory
-            ? widget.initialAccount!.currency
-            : currency,
-        initialBalance: balance,
-        currentBalance: currentBalance,
-        institution: _nullIfEmpty(institutionController.text),
-        note: _nullIfEmpty(noteController.text),
-        isActive: widget.initialAccount?.isActive ?? true,
-        creditLimit: accountType == AccountType.creditCard
-            ? double.parse(creditLimitController.text.trim())
-            : null,
-        statementDay: accountType == AccountType.creditCard
-            ? int.parse(statementDayController.text.trim())
-            : null,
-        paymentDueDay: accountType == AccountType.creditCard
-            ? int.parse(paymentDueDayController.text.trim())
-            : null,
-        loanPrincipal: isLoan ? principal : null,
-        loanAnnualInterestRate: isLoan
-            ? double.parse(loanInterestRateController.text.trim())
-            : null,
-        loanTermMonths:
-            isLoan ? _loanTermMonths(loanTermYearsController.text)! : null,
-        loanStartDate: isLoan ? loanStartDate : null,
-        loanTrackingStartDate: isLoan ? loanTrackingStartDate : null,
-        loanPaymentDay:
-            isLoan ? int.parse(loanPaymentDayController.text.trim()) : null,
-        loanRepaymentMethod: isLoan ? loanRepaymentMethod : null,
-        loanQuotedMonthlyPayment:
-            isLoan && loanRepaymentMethod != LoanRepaymentMethod.equalPrincipal
-                ? quotedPayment
-                : null,
-      ),
+    final result = Account(
+      id: widget.initialAccount?.id ?? buildId('acc'),
+      name: nameController.text.trim(),
+      accountType: accountType,
+      reportGroup: reportGroup,
+      currency: widget.hasEconomicHistory
+          ? widget.initialAccount!.currency
+          : currency,
+      initialBalance: balance,
+      currentBalance: currentBalance,
+      institution: _nullIfEmpty(institutionController.text),
+      note: _nullIfEmpty(noteController.text),
+      isActive: widget.initialAccount?.isActive ?? true,
+      creditLimit: accountType == AccountType.creditCard
+          ? double.parse(creditLimitController.text.trim())
+          : null,
+      statementDay: accountType == AccountType.creditCard
+          ? int.parse(statementDayController.text.trim())
+          : null,
+      paymentDueDay: accountType == AccountType.creditCard
+          ? int.parse(paymentDueDayController.text.trim())
+          : null,
+      loanPrincipal: isLoan ? principal : null,
+      loanAnnualInterestRate: isLoan
+          ? double.parse(loanInterestRateController.text.trim())
+          : null,
+      loanTermMonths:
+          isLoan ? _loanTermMonths(loanTermYearsController.text)! : null,
+      loanStartDate: isLoan ? loanStartDate : null,
+      loanTrackingStartDate: isLoan ? loanTrackingStartDate : null,
+      loanPaymentDay:
+          isLoan ? int.parse(loanPaymentDayController.text.trim()) : null,
+      loanRepaymentMethod: isLoan ? loanRepaymentMethod : null,
+      loanQuotedMonthlyPayment:
+          isLoan && loanRepaymentMethod != LoanRepaymentMethod.equalPrincipal
+              ? quotedPayment
+              : null,
     );
+    final updateExclude = widget.onSetExcludeFromCashFunding;
+    if (isEdit &&
+        accountType == AccountType.creditCard &&
+        updateExclude != null &&
+        excludeFromCashFunding != widget.initialExcludeFromCashFunding) {
+      setState(() => _savingStatus = true);
+      try {
+        await updateExclude(excludeFromCashFunding);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('保存资金口径设置失败：$error')));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _savingStatus = false);
+      }
+      if (!mounted) return;
+    }
+    Navigator.of(context).pop(result);
   }
 
   String? _required(String? value) =>

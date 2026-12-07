@@ -35,6 +35,14 @@ class AccountMutations extends Notifier<void> {
         .mutate((repository) => repository.setAccountActive(accountId, active));
   }
 
+  Future<void> setCreditCardExcludedFromCashFunding(
+    String accountId,
+    bool excluded,
+  ) async {
+    await _repoNotifier.mutate((repository) => repository
+        .setCreditCardExcludedFromCashFunding(accountId, excluded));
+  }
+
   /// Deletes an account only if it has no linked transactions or snapshots.
   ///
   /// Returns `true` if the account was deleted, `false` if it was kept
