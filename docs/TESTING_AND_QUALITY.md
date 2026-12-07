@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 信用/PayLater 转卡结算排除现金需求（Web 33）
+
+2026-12-07，Web 33 提交 `7878361` 在 Homelab 上线（使用 `compose.yml` + `compose.codex.yml` 同步更新 `sync` 与 `web` 容器，原账本卷与宿主机 `codex-bridge` 保持不变）。Flutter 3.44.1 全仓测试 540 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 122 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web33-20261207T013232Z.sqlite3`（`PRAGMA integrity_check = ok`，部署前 `accounts: 2, total_rev: 286, max_rev: 174`）。切换后 `finance-compass-sync-1`（`3c51b8c63c36`）健康运行，保留 `/run/finance-codex` 挂载及 `codex_terra` / `gpt-6.1-terra` 配置；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync33`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `5440a1ccd939a611df6862e987bb82db7323801d124eb71f9b0fe3f729041438`。部署后 SQLite 完整性为 `ok`，账本修订连续（`accounts: 2, total_rev: 289, max_rev: 177`）。
+
+`test/actual_cash_flow_report_test.dart` 覆盖标记「通常由其他信用卡支付」的 PayLater 账户在 `monthlyFundingNeedForMonth`、`cashForecast` 与 `creditCardPaymentReminders` 中的表现，以及刷卡转入信用卡后进入目标卡下期账单和改用现金直接还款不重算的边界。`test/transactions_v2_navigation_test.dart` 验证交易页「实际现金 → 需准备现金」排除已标记账户并展示 `待转卡` 提示；`test/account_form_credit_balance_test.dart` 验证账户编辑开关持久化与信用卡详情页「转卡结算」徽章；`server/ai-ledger-debt.test.mjs` 验证 `pressure30()` 排除未覆盖待转卡额、单列 `deferred_credit_items`、保留显式银行现金还款计划及 `cards()` 暴露 `excluded_from_cash_funding`。
+
 ## 实际现金需准备现金口径（Web 32）
 
 2026-12-05，Web 32 前端 `a5f183b` 在 Homelab 上线（仅重建 `web` 容器，原同步容器 `9a64913ce55f`、账本卷及 `GPT-6.1-Terra` 桥接配置保持不变）。Flutter 3.44.1 全仓测试 537 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 121 项通过、1 项 Linux 文件权限条件跳过、0 失败。
