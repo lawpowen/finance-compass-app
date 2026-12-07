@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 历史月份与报表实际现金流排除理财互转（Web 34）
+
+2026-12-07，Web 34 提交 `27fac94` 在 Homelab 上线（使用 `compose.yml` + `compose.codex.yml` 同步更新 `sync` 与 `web` 容器，原账本卷与宿主机 `codex-bridge` 保持不变）。Flutter 3.44.1 全仓测试 541 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 123 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web34-20261207T020854Z.sqlite3`（`PRAGMA integrity_check = ok`，部署前 `accounts: 2, total_rev: 289, max_rev: 177`）。切换后 `finance-compass-sync-1`（`3d77841440d9`）健康运行，保留 `/run/finance-codex` 挂载及 `codex_terra` / `gpt-6.1-terra` 配置；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync34`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `5277189be2a7302c8cc039b8d0933a32aba2fa978adcfa0675a45c99d38a0035`。部署后 SQLite 完整性为 `ok`，账本修订连续（`accounts: 2, total_rev: 289, max_rev: 177`）。
+
+`test/actual_cash_flow_report_test.dart` 验证 `actualCashFlowSummaryForMonth`（报表与月度汇总）排除现金与理财/投资/退休间的转入与赎回，同时 `cashFlowNetBetween` 仍保留真实银行现金余额变动。`test/transactions_v2_navigation_test.dart` 验证交易页历史月份（未筛选账户时）的「历史实际流出」排除理财转入与赎回，而主动筛选具体现金账户时仍展示该账户的全部转入转出；`server/ai-ledger-context.test.mjs` 验证 AI 月度现金流同步排除理财/退休互转。
+
 ## 信用/PayLater 转卡结算排除现金需求（Web 33）
 
 2026-12-07，Web 33 提交 `7878361` 在 Homelab 上线（使用 `compose.yml` + `compose.codex.yml` 同步更新 `sync` 与 `web` 容器，原账本卷与宿主机 `codex-bridge` 保持不变）。Flutter 3.44.1 全仓测试 540 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 122 项通过、1 项 Linux 文件权限条件跳过、0 失败。
