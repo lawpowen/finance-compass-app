@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 信用卡充值现金账户按月抵扣非还债支出（Web 35）
+
+2026-12-08，Web 35 提交 `cb6cf41` 在 Homelab 上线（使用 `compose.yml` + `compose.codex.yml` 同步更新 `sync` 与 `web` 容器，原账本卷与宿主机 `codex-bridge` 保持不变）。Flutter 3.44.1 全仓测试 543 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 124 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web35-20261208T004941Z.sqlite3`（`PRAGMA integrity_check = ok`，部署前 `accounts: 2, total_rev: 309, max_rev: 193`）。切换后 `finance-compass-sync-1`（`dd2a4f13ceca`）健康运行，保留 `/run/finance-codex` 挂载及 `codex_terra` / `gpt-6.1-terra` 配置；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync35`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `fc12e29781bc2dc55ee96025b19db42023e834b1525edb26a9cede13da45d0fa`。部署后 SQLite 完整性为 `ok`，账本修订连续（`accounts: 2, total_rev: 309, max_rev: 193`）。
+
+`test/actual_cash_flow_report_test.dart`、`test/transactions_v2_navigation_test.dart`、`test/card_posting_monthly_reports_test.dart` 与 `server/ai-ledger-context.test.mjs` 覆盖信用卡充值 ShopeePay/现金账户不虚增流入、按月抵扣非还债现金支出（下限 0 且不扣减还债）、次月还卡只计一次、跨月合计等于逐月之和，以及单账户查询与总览现金余额预测保持真实账户变动。
+
 ## 历史月份与报表实际现金流排除理财互转（Web 34）
 
 2026-12-07，Web 34 提交 `27fac94` 在 Homelab 上线（使用 `compose.yml` + `compose.codex.yml` 同步更新 `sync` 与 `web` 容器，原账本卷与宿主机 `codex-bridge` 保持不变）。Flutter 3.44.1 全仓测试 541 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 123 项通过、1 项 Linux 文件权限条件跳过、0 失败。
