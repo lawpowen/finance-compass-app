@@ -7,6 +7,7 @@ import '../../core/providers/ai_chat_provider.dart';
 import '../../core/providers/repository_provider.dart';
 import '../../core/theme/finance_theme.dart';
 import '../shared/compass_ui.dart';
+import 'ai_markdown_view.dart';
 
 const _disclaimer = '仅讨论个人理财与消费，基于已同步账本供参考，不构成投资/税务/法律建议';
 const _suggestions = [
@@ -376,10 +377,14 @@ class _MessageBubble extends StatelessWidget {
                 if (refused)
                   Icon(Icons.info_outline_rounded,
                       size: 18, color: palette.textMuted),
-                SelectableText(message.text,
-                    style: TextStyle(
-                        color:
-                            refused ? palette.textMuted : palette.textPrimary)),
+                if (assistant && !refused)
+                  AiMarkdownView(data: message.text)
+                else
+                  SelectableText(message.text,
+                      style: TextStyle(
+                          color: refused
+                              ? palette.textMuted
+                              : palette.textPrimary)),
                 if (assistant)
                   IconButton(
                     tooltip: '复制回复',

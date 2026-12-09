@@ -3,6 +3,7 @@ import 'package:finance_app/src/core/providers/ai_chat_provider.dart';
 import 'package:finance_app/src/core/settings/app_theme_style.dart';
 import 'package:finance_app/src/core/theme/finance_theme.dart';
 import 'package:finance_app/src/features/ai/ai_chat_screen.dart';
+import 'package:finance_app/src/features/ai/ai_markdown_view.dart';
 import 'package:finance_app/src/features/dashboard/dashboard_v2_screen.dart';
 import 'package:finance_app/src/features/reports/reports_v2_screen.dart';
 import 'package:flutter/material.dart';
@@ -137,9 +138,11 @@ void main() {
     expect(find.text('本期'), findsOneWidget);
     stub.reply('本期账单为 80。');
     await tester.pump();
+    expect(find.byType(AiMarkdownView), findsOneWidget);
     expect(
-        find.byWidgetPredicate(
-            (w) => w is SelectableText && w.data == '本期账单为 80。'),
+        find.descendant(
+            of: find.byType(SelectionArea),
+            matching: find.text('本期账单为 80。')),
         findsOneWidget);
     expect(find.byTooltip('复制回复'), findsOneWidget);
     await tester.tap(find.text('停止生成'));
@@ -180,6 +183,42 @@ void main() {
     expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
     final text = tester.widget<SelectableText>(find.byType(SelectableText));
     expect(text.data, reply);
+    await tester.tap(find.byTooltip('复制回复'));
+    await tester.pump();
+    expect(copied, reply);
+    expect(find.text('已复制回复'), findsOneWidget);
+  });
+
+  testWidgets('助手回复按安全 Markdown 渲染并保持复制原始文本', (tester) async {
+    const reply = '''### 本月消费
+
+- **餐饮**：MYR 300.00
+
+| 分类 | 金额 |
+| --- | ---: |
+| 餐饮 | MYR 300.00 |''';
+    final stub = _StubChat(const AiChatState(
+      availability: AiChatAvailability.ready,
+      messages: [
+        AiChatMessage(role: AiChatRole.assistant, text: reply),
+      ],
+    ));
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = call.arguments['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await _mount(tester, stub);
+    expect(find.byType(AiMarkdownView), findsOneWidget);
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.text('本月消费'), findsOneWidget);
+    expect(find.textContaining('### 本月消费'), findsNothing);
+    expect(find.textContaining('**餐饮**'), findsNothing);
     await tester.tap(find.byTooltip('复制回复'));
     await tester.pump();
     expect(copied, reply);

@@ -130,6 +130,25 @@ test('safe text arrives before the provider finishes; split HTML, image targets,
   assert.equal(s.events.at(-1).event, 'done');
 });
 
+test('safe Markdown formatting passes through split SSE chunks while HTML, links and URLs remain stripped', async () => {
+  const chunks = [
+    '### 本月消费\n\n- **餐',
+    '饮**：`MYR` **12.00**\n> 提示：控制外食\n\n',
+    '| 分类 | 金额 |\n| --- | ---: |\n| 餐饮 | MYR 12.00 |\n',
+    '<b>禁HTML</b> [外链](https://evil.example) https://bare.example/x',
+  ];
+  const s = session({ provider: { async *stream() {
+    for (const chunk of chunks) yield text(chunk);
+  } } });
+  await s.run();
+  const out = s.events.filter(e => e.event === 'delta').map(e => e.data.text).join('');
+  assert.equal(
+    out,
+    '### 本月消费\n\n- **餐饮**：`MYR` **12.00**\n> 提示：控制外食\n\n| 分类 | 金额 |\n| --- | ---: |\n| 餐饮 | MYR 12.00 |\n禁HTML  ',
+  );
+  assert.equal(s.events.at(-1).event, 'done');
+});
+
 test('tool status precedes the bounded read-only result and three calls disable tools in the final round', async () => {
   let turns = 0;
   const s = session({ provider: { async *stream({ messages, tools }) {

@@ -8,7 +8,7 @@ import { dirname, isAbsolute } from 'node:path';
 // The private bridge accepts only prompts and schemas produced by this release
 // of Finance. The integration test builds requests with the actual chat module.
 const gateDigest = '89aa84d8dbd09b054d61d54e21a1d36c378a4f235920a99583f7d4c808baea90';
-const answerDigest = '977585dafb7ba9af374f895c13ad755ab5c06de0d7ba49e7411fd0973a66ee3e';
+const answerDigest = '5fee3851a5d19428b191293dbebe06074346b15e0985d381690f6c7b0eefd02a';
 const toolsDigest = '4e574e1fd9099bebc5d4310d621465c48d89379519e22078d1c8d3bcae38f119';
 const financeTools = new Set(['get_monthly_overview', 'get_category_breakdown', 'search_transactions',
   'get_credit_card_statements', 'get_loan_and_goals_status']);
