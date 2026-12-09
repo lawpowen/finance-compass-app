@@ -14,7 +14,7 @@
 
 Homelab 当前默认通过 `agy_hydrogen` 适配器经私有 Unix socket（`/run/finance-agy/chat.sock` 只读挂载，宿主机由 `finance-compass-agy@.service` 维护 `0600` 权限）连接独立桥接进程 `agy-gateway.mjs`。`agy-turn.mjs` 在空工作目录中调用独立安装的官方 Antigravity CLI（`agy` 1.5.27），通过 `--input-format stream-json --output-format stream-json` 经 stdin 传入提示词与上下文（不经命令行参数暴露账本数据），强制 `--settings`（`toolPermission: "strict"`、`allowNonWorkspaceAccess: false`、`disableSlashCommands: true`），并在 `init` 非严格权限、模型偏离 `gemini-4-hydrogen-*` 或出现本地工具/子代理 `step_update` 时立即失败关闭。模型以结构化输出（`--json-schema`）完成主题门控与五项只读账本查询选择，同步服务校验参数并在本轮绑定的账本修订上执行查询，最终答案以真实 `text_delta` 增量流式发送至浏览器。原 `codex_terra`（`codex-gateway.mjs` / `codex-turn.mjs`）与 `openai_compatible` 适配器代码仍保留供按需切换。
 
-总览与报表的「AI 理财助手」进入同一聊天页。Riverpod 将对话及本轮请求绑定到当前登录会话，退出或切换账号会中止查询并清空消息。发送前若有本机待同步记录，先尝试同步；若仍待上传，界面标明回答基于服务端修订版。Web 传输用同源 Fetch、ReadableStream 和 AbortController，原生传输用 HTTP 响应流。聊天记录仅存在会话内存，旧版外部 AI 摘要导出继续独立工作。
+总览与报表的「AI 理财助手」进入同一聊天页。Riverpod 将对话及本轮请求绑定到当前登录会话，退出或切换账号会中止查询并清空消息。发送前若有本机待同步记录，先尝试同步；若仍待上传，界面标明回答基于服务端修订版。Web 传输用同源 Fetch、ReadableStream 和 AbortController，原生传输用 HTTP 响应流。正常助手回复经 `lib/src/features/ai/ai_markdown_view.dart` 的 `AiMarkdownView` 在 `SelectionArea` 内按安全 Markdown 渲染（支持标题、加粗/斜体/删除线/行内代码、嵌套列表、引用、分隔线、代码块及带横向滚动的 GFM 表格，绝不生成 `Image` 或可点击链接），拒答与用户消息继续使用 `SelectableText`，复制按钮复制原始 `message.text`。聊天记录仅存在会话内存，旧版外部 AI 摘要导出继续独立工作。
 
 Node 的 `sync.mjs` 绑定身份、限流和处理 SSE 的生命周期。`ai-chat.mjs` 先做范围门控，通过后才读取当前账号的快照。一轮查询固定使用同一个修订版。模型通过 `ai-provider.mjs` 调用，主回复最多使用三次工具。月度收支与预算、分类区间排行、流水检索、卡账期、贷款与目标五种查询在 `ai-ledger-tools.mjs` 内校验参数。摘要由 `ai-ledger-context.mjs` 生成，信用卡和贷款与提醒服务共享账期与核销计算；已设为「通常由其他信用卡支付」的信用账户在 `pressure30()` 中不计入现金压力总额而单列在 `deferred_credit_items`，并在 `cards()` 返回 `excluded_from_cash_funding`。账本字段作为有长度上限的数据传递，名称及流水描述经过清洗，账户长备注不进入模型上下文。
 

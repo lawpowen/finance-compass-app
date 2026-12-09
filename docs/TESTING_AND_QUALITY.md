@@ -1,5 +1,13 @@
 # 测试与质量
 
+## AI 理财助手安全 Markdown 渲染（Web 36）
+
+2026-12-09，Web 36 提交 `fa80324` 在 Homelab 上线（使用 `compose.yml` + `compose.agy.yml` 同步更新 `web`、`sync` 与宿主机 `agy-bridge`，原账本卷保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0），全仓测试 548 项通过、2 项条件跳过、0 失败；Node 全仓测试 129 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web36-20261209T045108Z.sqlite3`（`PRAGMA integrity_check = ok`，备份前 `ledger`: `id=1 rev=203, id=2 rev=119, id=3 rev=0`, `operations=322`）。切换后 `finance-compass-agy@lawpowen.service` 处于 `active`（socket `0600`），`finance-compass-sync-1`（`d0c68af92a64`）健康运行并保留 `/run/finance-agy` 只读挂载与 `agy_hydrogen` / `gemini-4-hydrogen-low` 配置；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200；本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync36`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `84ba278cef1bf75024fca18f0d1bb522426b8d48ce4095bfadcf3b6b628da301`。线上 SQLite 完整性为 `ok` 且修订连续（`id=1 rev=205, id=2 rev=119, id=3 rev=0`, `operations=324`）；重启后的宿主机桥接经 `tool/smoke_agy_hydrogen.mjs` 复测通过（`search_transactions` 2 笔 / `MYR 49.73`、19 段流式输出、总耗时 `38.0s`）。
+
+`test/ai_markdown_view_test.dart` 覆盖标题、行内格式（含下划线变量与算式免误判）、嵌套/有序列表、引用、分隔线、代码块、三套主题在 360px 宽度下的 GFM 宽表横向滚动、流式未闭合语法降级，以及零 `Image` / 零可点击 `TapGestureRecognizer` 安全断言；`test/ai_chat_screen_test.dart` 覆盖助手 Markdown 渲染与原文复制、拒答纯文本保留；`server/ai-chat.test.mjs` 与 `server/codex-gateway.test.mjs` 验证分片 SSE 保留安全 Markdown、继续剥离 HTML/链接/裸 URL 以及更新后的 `answerDigest` 校验。
+
 ## AI 后端切换至 Antigravity CLI Hydrogen（2026-12-09）
 
 2026-12-09，提交 `099c407` 在 Homelab 完成 AI 后端切换（仅使用 `compose.yml` + `compose.agy.yml` 重建并切换 `sync` 容器，`finance-compass-web-1` 保持 Web 35 `f11a1224b8da` / `StartedAt 2026-12-08T00:52:26Z` 未动，原账本卷保持不变）。Windows 本地 Node 全仓测试（`node --test server/*.test.mjs test/web_bootstrap.test.mjs`）共 128 项通过、1 项 Linux 文件权限条件跳过、0 失败；新增 `server/agy-turn.test.mjs` 与 `server/ai-provider.test.mjs` 覆盖门控、结构化工具选择、增量流式输出、非严格权限/模型漂移/本地工具步骤失败关闭，以及 `agy_hydrogen` 私有 Unix socket 传输与 `/ai/status`。

@@ -1,5 +1,12 @@
 # 变更记录
 
+## Web 36（2026-12-09）
+
+Homelab 已部署提交 `fa80324`（同步更新 `web`、`sync` 与宿主机 `agy-bridge`，`finance-compass-shell-consent-v0.10.1-sync36`，主程序 SHA-256 `84ba278cef1bf75024fca18f0d1bb522426b8d48ce4095bfadcf3b6b628da301`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。
+
+- 「AI 理财助手」回复支持安全 Markdown 渲染（零新增第三方依赖的 `AiMarkdownView`）：支持标题、加粗/斜体/删除线/行内代码、无序与嵌套有序列表、引用块、分隔线、代码块及带列对齐与横向滚动的 GFM 表格，流式增量输出不闪烁不丢字，支持跨段落划词选择且「复制回复」保留原始 Markdown 文本。
+- 安全边界保持不变：渲染层不解析任何 HTML、图片或可点击链接，拒答消息仍以纯文本 `SelectableText` 展示；服务端 `server/ai-chat.mjs` 允许模型使用基础 Markdown 组织结构并同步更新 `deploy/sync/codex-gateway.mjs` 提示词摘要，同时保留流式清洗器对 HTML/图片/链接/裸 URL 的拦截；PWA 缓存升级至 `sync36`。
+
 ## AI 后端切换至 Antigravity CLI Hydrogen（2026-12-09）
 
 Homelab 已部署提交 `099c407`（仅重建并切换 `sync` 容器，使用 `compose.yml` + `compose.agy.yml`；Web 35 `sync35` 前端容器与原 SQLite 账本卷保持不变）。
