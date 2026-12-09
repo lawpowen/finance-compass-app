@@ -1,5 +1,13 @@
 # 测试与质量
 
+## AI 后台可续接任务与单次流式工具路由提速（Web 37）
+
+2026-12-09，Web 37 提交 `4484ff5` 在 Homelab 上线（使用 `compose.yml` + `compose.agy.yml` 同步更新 `web`、`sync` 与宿主机 `agy-bridge`，原账本卷保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0），全仓测试 552 项通过、2 项条件跳过、0 失败；Node 全仓测试 130 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web37-20261209T071739Z.sqlite3`（`PRAGMA integrity_check = ok`，备份前 `ledger`: `id=1 rev=209, id=2 rev=119, id=3 rev=0`, `operations=328`）。切换后 `finance-compass-web-1` 内 `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` 通过，`finance-compass-agy@lawpowen.service` 处于 `active`（socket `0600`），`finance-compass-sync-1`（`4a2fe9092489`）健康运行并保留 `/run/finance-agy` 只读挂载与 `agy_hydrogen` / `gemini-4-hydrogen-low` 配置；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200；本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync37`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `27366b92bf4ff18e2a175d5510d295f86bcbdcef0550f292caac724d990e2880`。线上 SQLite 完整性为 `ok` 且修订连续（`id=1 rev=209, id=2 rev=119, id=3 rev=0`, `operations=328`）。
+
+实测提速与回归：宿主机 `tool/smoke_agy_hydrogen.mjs`（含 `search_transactions` 工具调用）由 Web 36 的 `38.0s` 降至 `17.8s`（首字 `17.2s`，校验 2 笔 / `MYR 49.73`、18 段流式输出）；生产账本实测「本月消费与预算」首字 `15.8s`、总耗时 `20.5s`（145 段 / 2,132 字符，较优化前 `24.1s` 下降）。`server/sync.test.mjs` 覆盖后台任务断线不中止、`?after=<seq>` 无重复续接、账号隔离、`cancel` 与 `logout` 清理；`server/agy-turn.test.mjs` 覆盖单次 spawn 直接流式回答、`[[FINANCE_TOOL_CALL]]` 校验、`[说明]` 前缀透传与非法工具调用失败关闭；`test/ai_chat_client_test.dart` 与 `test/ai_chat_provider_test.dart` 覆盖 SSE `id:` 解析、心跳注释忽略、瞬断自动续接、`onAppResumed()` 唤醒、`latestJob` 冷启动恢复与 `stop()` 服务端取消。
+
 ## AI 理财助手安全 Markdown 渲染（Web 36）
 
 2026-12-09，Web 36 提交 `fa80324` 在 Homelab 上线（使用 `compose.yml` + `compose.agy.yml` 同步更新 `web`、`sync` 与宿主机 `agy-bridge`，原账本卷保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0），全仓测试 548 项通过、2 项条件跳过、0 失败；Node 全仓测试 129 项通过、1 项 Linux 文件权限条件跳过、0 失败。

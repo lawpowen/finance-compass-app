@@ -6,7 +6,7 @@ Finance Compass 共用 Flutter 界面、Riverpod 状态和 Drift 业务数据层
 
 ## 技术栈
 
-同步版 Web 29+ 的内置 AI 聊天从总览或报表进入，经同源 SSE 连接同步服务。主题门控放行后，服务端读取会话绑定账号的一个账本修订版，生成财务摘要并提供五项只读工具。浏览器只发送问题与有限历史，Web 36 起助手回复通过零依赖安全渲染组件 `AiMarkdownView` 渲染基础 Markdown（标题、加粗、列表、表格等，禁止 HTML、图片与可点击链接）。网关配置属于部署环境（Homelab 当前通过私有 Unix socket 使用 `agy_hydrogen` / Antigravity CLI `gemini-4-hydrogen-low`，同时保留 `codex_terra` 与 `openai_compatible` 适配器），账本中为外部 AI 导出保存的地址不会决定聊天流量的去向。数据边界见[模块设计](MODULE_DESIGN.md#同步账本-ai-查询链路)。
+同步版 Web 29+ 的内置 AI 聊天从总览或报表进入，经同源 SSE 连接同步服务。Web 37 起采用按会话内存态隔离的后台任务接口（`/api/sync/v1/ai/jobs*`）与 10 秒 SSE 心跳，移动端切后台或锁屏断流不会中止服务端生成，返回前台自动按序号续接或恢复最近结果。主题门控放行后，服务端读取会话绑定账号的一个账本修订版，生成财务摘要并提供五项只读工具。浏览器只发送问题与有限历史，Web 36 起助手回复通过零依赖安全渲染组件 `AiMarkdownView` 渲染基础 Markdown（标题、加粗、列表、表格等，禁止 HTML、图片与可点击链接）。网关配置属于部署环境（Homelab 当前通过私有 Unix socket 使用 `agy_hydrogen` / Antigravity CLI `gemini-4-hydrogen-low`，同时保留 `codex_terra` 与 `openai_compatible` 适配器），账本中为外部 AI 导出保存的地址不会决定聊天流量的去向。数据边界见[模块设计](MODULE_DESIGN.md#同步账本-ai-查询链路)。
 
 - Flutter 3 / Dart 3，Material 3
 - Riverpod：数据库、Repository 和 mutation 状态传播

@@ -58,6 +58,7 @@ try {
       const event = pending.slice(0, boundary);
       pending = pending.slice(boundary + 2);
       const type = /^event: (\w+)$/m.exec(event)?.[1];
+      if (!type) continue;
       const data = JSON.parse(/^data: (.+)$/m.exec(event)[1]);
       assert.notEqual(type, 'refused', 'The finance question was refused');
       assert.notEqual(type, 'error', 'The stream failed (' + (data.code ?? 'unknown') + ')');

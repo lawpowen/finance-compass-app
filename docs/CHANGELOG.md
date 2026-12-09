@@ -1,5 +1,12 @@
 # 变更记录
 
+## Web 37（2026-12-09）
+
+Homelab 已部署提交 `4484ff5`（同步更新 `web`、`sync` 与宿主机 `agy-bridge`，`finance-compass-shell-consent-v0.10.1-sync37`，主程序 SHA-256 `27366b92bf4ff18e2a175d5510d295f86bcbdcef0550f292caac724d990e2880`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。
+
+- **AI 助手服务端后台任务与断线续接**：新增按登录会话内存态隔离的后台任务接口（`POST /api/sync/v1/ai/jobs`、`GET /api/sync/v1/ai/jobs/:id/stream?after=<seq>`、`POST /api/sync/v1/ai/jobs/:id/cancel`、`GET /api/sync/v1/ai/jobs/latest`）与 10 秒 SSE 心跳（`: keepalive`）；手机切出浏览器/息屏断线不再中止服务端生成，切回前台后自动按 `lastSeq` 续接未收到的片段或通过 `latest` 恢复已完成/进行中的最近回复，显式点击「停止生成」或退出登录才会中止任务。
+- **单次流式工具路由提速**：`deploy/sync/agy-turn.mjs` 合并原先独立的 `selector` 与 `answer` 子进程为单次流式调用（保留严格 schema 校验、空工作目录与 `toolPermission: "strict"` 约束），并更新 `deploy/sync/Caddyfile` 对 `/api/sync/v1/ai/jobs/*/stream` 关闭压缩并即时刷新；工具调用冒烟耗时从 `38.0s` 降至 `17.8s`，PWA 缓存升级至 `sync37`。
+
 ## Web 36（2026-12-09）
 
 Homelab 已部署提交 `fa80324`（同步更新 `web`、`sync` 与宿主机 `agy-bridge`，`finance-compass-shell-consent-v0.10.1-sync36`，主程序 SHA-256 `84ba278cef1bf75024fca18f0d1bb522426b8d48ce4095bfadcf3b6b628da301`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。
