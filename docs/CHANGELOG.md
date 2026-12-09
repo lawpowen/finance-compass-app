@@ -1,5 +1,13 @@
 # 变更记录
 
+## AI 后端切换至 Antigravity CLI Hydrogen（2026-12-09）
+
+Homelab 已部署提交 `099c407`（仅重建并切换 `sync` 容器，使用 `compose.yml` + `compose.agy.yml`；Web 35 `sync35` 前端容器与原 SQLite 账本卷保持不变）。
+
+- Homelab 内置「AI 理财助手」后端由 `codex_terra` 切换为官方 Antigravity CLI（`agy` 1.5.27）驱动的 `agy_hydrogen`（门控、查询选择与流式回答统一使用 `gemini-4-hydrogen-low`），并已停用禁用旧 `finance-compass-codex@lawpowen.service`。
+- 新增私有 Unix socket 桥接服务 `finance-compass-agy@.service`、`deploy/sync/agy-gateway.mjs`、`deploy/sync/agy-turn.mjs` 与 `deploy/sync/compose.agy.yml`：空工作目录启动、账本数据仅经 stdin NDJSON 传入（不进入进程参数）、强制 `toolPermission: "strict"` 并拒绝任何本地工具/子代理步骤或模型漂移。
+- 切换前通过隔离内存账本冒烟脚本 `tool/smoke_agy_hydrogen.mjs` 实测门控、`search_transactions`（2 笔 / `MYR 49.73`）与逐段流式输出（18 段）；线上 `sync` 健康检查与 SQLite 完整性校验均通过。
+
 ## Web 35（2026-12-08）
 
 Homelab 已部署提交 `cb6cf41`（同步更新 `sync` 与 `web`，`finance-compass-shell-consent-v0.10.1-sync35`，主程序 SHA-256 `fc12e29781bc2dc55ee96025b19db42023e834b1525edb26a9cede13da45d0fa`，`codex_terra` / `gpt-6.1-terra` 与原账本卷保持运行）。

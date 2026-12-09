@@ -12,7 +12,7 @@
 
 ## 同步账本 AI 查询链路
 
-Homelab 的 `codex_terra` 适配器以 Unix socket 连接独立桥接进程。`codex-gateway.mjs` 校验 Finance 请求与工具定义。`codex-turn.mjs` 通过官方 app-server stdio 建立临时线程，逐次核对实际模型、权限与 MCP 清单。GPT-6.1-Terra 以结构化结果选择直接回答或请求一个已声明的只读查询；同步服务校验参数，在本轮绑定的账本修订上执行查询。只有最终答案的文本增量作为回复发送至浏览器。
+Homelab 当前默认通过 `agy_hydrogen` 适配器经私有 Unix socket（`/run/finance-agy/chat.sock` 只读挂载，宿主机由 `finance-compass-agy@.service` 维护 `0600` 权限）连接独立桥接进程 `agy-gateway.mjs`。`agy-turn.mjs` 在空工作目录中调用独立安装的官方 Antigravity CLI（`agy` 1.5.27），通过 `--input-format stream-json --output-format stream-json` 经 stdin 传入提示词与上下文（不经命令行参数暴露账本数据），强制 `--settings`（`toolPermission: "strict"`、`allowNonWorkspaceAccess: false`、`disableSlashCommands: true`），并在 `init` 非严格权限、模型偏离 `gemini-4-hydrogen-*` 或出现本地工具/子代理 `step_update` 时立即失败关闭。模型以结构化输出（`--json-schema`）完成主题门控与五项只读账本查询选择，同步服务校验参数并在本轮绑定的账本修订上执行查询，最终答案以真实 `text_delta` 增量流式发送至浏览器。原 `codex_terra`（`codex-gateway.mjs` / `codex-turn.mjs`）与 `openai_compatible` 适配器代码仍保留供按需切换。
 
 总览与报表的「AI 理财助手」进入同一聊天页。Riverpod 将对话及本轮请求绑定到当前登录会话，退出或切换账号会中止查询并清空消息。发送前若有本机待同步记录，先尝试同步；若仍待上传，界面标明回答基于服务端修订版。Web 传输用同源 Fetch、ReadableStream 和 AbortController，原生传输用 HTTP 响应流。聊天记录仅存在会话内存，旧版外部 AI 摘要导出继续独立工作。
 

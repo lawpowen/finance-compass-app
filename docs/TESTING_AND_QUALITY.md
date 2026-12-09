@@ -1,5 +1,13 @@
 # 测试与质量
 
+## AI 后端切换至 Antigravity CLI Hydrogen（2026-12-09）
+
+2026-12-09，提交 `099c407` 在 Homelab 完成 AI 后端切换（仅使用 `compose.yml` + `compose.agy.yml` 重建并切换 `sync` 容器，`finance-compass-web-1` 保持 Web 35 `f11a1224b8da` / `StartedAt 2026-12-08T00:52:26Z` 未动，原账本卷保持不变）。Windows 本地 Node 全仓测试（`node --test server/*.test.mjs test/web_bootstrap.test.mjs`）共 128 项通过、1 项 Linux 文件权限条件跳过、0 失败；新增 `server/agy-turn.test.mjs` 与 `server/ai-provider.test.mjs` 覆盖门控、结构化工具选择、增量流式输出、非严格权限/模型漂移/本地工具步骤失败关闭，以及 `agy_hydrogen` 私有 Unix socket 传输与 `/ai/status`。
+
+切换前在生产同步容器内完成在线备份 `/data/backups/ledger-pre-agy-20261209T033119Z.sqlite3`（`PRAGMA integrity_check = ok`，备份前 `ledger`: `id=1 rev=198, id=2 rev=119, id=3 rev=0`, `operations=317`）。宿主机启用 `finance-compass-agy@lawpowen.service`（`active`，socket `/var/lib/finance-compass-agy-lawpowen/chat.sock` 权限 `0600`），并在不动生产 `sync` 的前提下执行隔离内存账本冒烟脚本 `tool/smoke_agy_hydrogen.mjs`：通过真实 HTTP 认证、主题门控与 `search_transactions` 核对 2 笔支出合计 `MYR 49.73`，返回 `provider="agy_hydrogen"`、`model="gemini-4-hydrogen-low"`、18 个增量文本段（`firstMs=20575`、`lastMs=21090`、`durationMs=21117`）。
+
+随后停用禁用 `finance-compass-codex@lawpowen.service`（`inactive`），备份 `runtime.env` 为 `runtime.env.pre-agy.bak` 并切换 `sync` 容器。切换后 `finance-compass-sync-1` 健康运行（挂载 `/run/finance-agy` 只读，环境 `FINANCE_AI_PROVIDER=agy_hydrogen`、`FINANCE_AI_MODEL=gemini-4-hydrogen-low`、`FINANCE_AI_GATE_MODEL=gemini-4-hydrogen-low`），`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200（`{"status":"ok"}`），线上 SQLite `/data/finance-sync.sqlite3` 校验 `PRAGMA integrity_check = ok` 且修订连续（`id=1 rev=203, id=2 rev=119, id=3 rev=0`, `operations=322`）。
+
 ## 信用卡充值现金账户按月抵扣非还债支出（Web 35）
 
 2026-12-08，Web 35 提交 `cb6cf41` 在 Homelab 上线（使用 `compose.yml` + `compose.codex.yml` 同步更新 `sync` 与 `web` 容器，原账本卷与宿主机 `codex-bridge` 保持不变）。Flutter 3.44.1 全仓测试 543 项通过、2 项条件跳过、0 失败；静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Node 全仓 124 项通过、1 项 Linux 文件权限条件跳过、0 失败。
