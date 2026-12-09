@@ -217,4 +217,89 @@ void main() {
               .having((e) => e.code, 'code', 'invalid_response')));
     }
   });
+
+  test('SSE parser extracts id sequence numbers and ignores keepalive comments',
+      () async {
+    const wire = ': keepalive\n\n'
+        'id: 3\nevent: delta\ndata: {"text":"续接"}\n\n'
+        'id: 4\n$_done';
+    final events =
+        await parseAiChatEvents(Stream.value(utf8.encode(wire))).toList();
+    expect(events.map((e) => e.seq), [3, 4]);
+    expect(events.first.text, '续接');
+    expect(events.last.type, AiChatEventType.done);
+  });
+
+  test('background job client methods send expected HTTP requests and parse responses',
+      () async {
+    final queue = <_Request>[];
+    final client = AiChatClient(
+      baseUri: Uri.parse('https://finance.example/'),
+      supportsBackgroundJobs: true,
+      openRequest: () {
+        final r = _Request();
+        queue.add(r);
+        return r;
+      },
+    );
+    addTearDown(client.close);
+
+    // 1. startJob -> POST /api/sync/v1/ai/jobs (201)
+    final startFuture = client.startJob(
+      accountId: 'acc-1',
+      message: '本月预算',
+      timezone: 'Asia/Kuala_Lumpur',
+    );
+    final startReq = await queue.last.recorded.future;
+    expect(startReq.method, 'POST');
+    expect(startReq.uri.toString(), 'https://finance.example/api/sync/v1/ai/jobs');
+    expect(startReq.headers['X-Finance-Account'], 'acc-1');
+    queue.last.response.complete(
+      _response('application/json', '{"jobId":"job-123","status":"running"}',
+          status: 201),
+    );
+    expect(await startFuture, 'job-123');
+
+    // 2. streamJob(after: 2) -> GET /api/sync/v1/ai/jobs/job-123/stream?after=2
+    final eventsFuture =
+        client.streamJob(accountId: 'acc-1', jobId: 'job-123', after: 2).toList();
+    final streamReq = await queue.last.recorded.future;
+    expect(streamReq.method, 'GET');
+    expect(streamReq.uri.toString(),
+        'https://finance.example/api/sync/v1/ai/jobs/job-123/stream?after=2');
+    queue.last.response.complete(_response(
+      _sse,
+      'id: 3\nevent: delta\ndata: {"text":"结果"}\n\nid: 4\n$_done',
+    ));
+    final events = await eventsFuture;
+    expect(events.first.seq, 3);
+    expect(events.first.text, '结果');
+    expect(events.last.seq, 4);
+
+    // 3. latestJob -> GET /api/sync/v1/ai/jobs/latest
+    final latestFuture = client.latestJob('acc-1');
+    final latestReq = await queue.last.recorded.future;
+    expect(latestReq.method, 'GET');
+    expect(latestReq.uri.toString(),
+        'https://finance.example/api/sync/v1/ai/jobs/latest');
+    queue.last.response.complete(_response(
+      'application/json',
+      '{"job":{"jobId":"job-123","question":"本月预算","status":"done","text":"结果","revision":5,"asOf":"2026-12-09","toolsUsed":[],"lastSeq":4}}',
+    ));
+    final snap = await latestFuture;
+    expect(snap, isNotNull);
+    expect(snap!.jobId, 'job-123');
+    expect(snap.status, 'done');
+    expect(snap.text, '结果');
+    expect(snap.lastSeq, 4);
+
+    // 4. cancelJob -> POST /api/sync/v1/ai/jobs/job-123/cancel
+    final cancelFuture = client.cancelJob(accountId: 'acc-1', jobId: 'job-123');
+    final cancelReq = await queue.last.recorded.future;
+    expect(cancelReq.method, 'POST');
+    expect(cancelReq.uri.toString(),
+        'https://finance.example/api/sync/v1/ai/jobs/job-123/cancel');
+    queue.last.response.complete(_response('text/plain', '', status: 204));
+    await cancelFuture;
+  });
 }

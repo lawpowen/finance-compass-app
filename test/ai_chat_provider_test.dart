@@ -337,4 +337,137 @@ void main() {
       await send;
     }
   });
+
+  test(
+      'background job reconnects from lastSeq after transient drop and stop cancels server job',
+      () async {
+    final bgClient = _BgClient();
+    final bgContainer = ProviderContainer(overrides: [
+      ledgerSyncSessionProvider.overrideWithValue(session),
+      aiChatClientFactoryProvider.overrideWithValue((_) => bgClient),
+    ]);
+    addTearDown(bgContainer.dispose);
+    bgContainer.read(aiChatProvider);
+    await _tick();
+    expect(bgContainer.read(aiChatProvider).availability,
+        AiChatAvailability.ready);
+
+    final sendFuture =
+        bgContainer.read(aiChatProvider.notifier).send('本月消费？');
+    await _tick();
+    expect(bgClient.startedQuestions, ['本月消费？']);
+    expect(bgClient.streamAfters, [0]);
+
+    // First stream emits seq 1 then drops transiently (e.g. mobile app backgrounded).
+    bgClient.streams.last
+        .add(const AiChatEvent(AiChatEventType.delta, seq: 1, text: '第一段'));
+    bgClient.streams.last
+        .addError(const AiChatException('network', '无法连接理财助手，请检查网络后重试。'));
+    await _tick();
+    expect(bgContainer.read(aiChatProvider).generating, isTrue);
+    expect(bgContainer.read(aiChatProvider).messages.last.text, '第一段');
+
+    // Returning to foreground immediately wakes reconnect from after: 1.
+    bgContainer.read(aiChatProvider.notifier).onAppResumed();
+    await _tick();
+    expect(bgClient.streamAfters, [0, 1]);
+    bgClient.streams.last
+        .add(const AiChatEvent(AiChatEventType.delta, seq: 2, text: '第二段'));
+    bgClient.streams.last.add(const AiChatEvent(AiChatEventType.done,
+        seq: 3, revision: 9, asOf: '2026-12-09'));
+    await sendFuture;
+    expect(bgContainer.read(aiChatProvider).generating, isFalse);
+    expect(bgContainer.read(aiChatProvider).messages.last.text, '第一段第二段');
+
+    // Starting a second job and tapping stop calls cancelJob on the server.
+    final send2 = bgContainer.read(aiChatProvider.notifier).send('还款压力');
+    await _tick();
+    bgContainer.read(aiChatProvider.notifier).stop();
+    await send2;
+    expect(bgClient.canceledJobIds, ['job-2']);
+  });
+
+  test('cold start recovers a recently completed or running job via latestJob',
+      () async {
+    final bgClient = _BgClient(
+      latest: const AiChatJobSnapshot(
+        jobId: 'job-done',
+        question: '预算情况',
+        status: 'done',
+        text: '### 预算充足',
+        revision: 11,
+        asOf: '2026-12-09',
+        lastSeq: 5,
+      ),
+    );
+    final bgContainer = ProviderContainer(overrides: [
+      ledgerSyncSessionProvider.overrideWithValue(session),
+      aiChatClientFactoryProvider.overrideWithValue((_) => bgClient),
+    ]);
+    addTearDown(bgContainer.dispose);
+    bgContainer.read(aiChatProvider);
+    await _tick();
+    await _tick();
+    final st = bgContainer.read(aiChatProvider);
+    expect(st.messages, hasLength(2));
+    expect(st.messages.first.text, '预算情况');
+    expect(st.messages.last.text, '### 预算充足');
+    expect(st.generating, isFalse);
+    expect(st.revision, 11);
+  });
+}
+
+class _BgClient extends AiChatClient {
+  _BgClient({this.latest}) : super(supportsBackgroundJobs: true);
+
+  final AiChatJobSnapshot? latest;
+  final startedQuestions = <String>[];
+  final streamAfters = <int>[];
+  final canceledJobIds = <String>[];
+  final streams = <StreamController<AiChatEvent>>[];
+
+  @override
+  Future<AiChatStatus> status(String accountId) async =>
+      const AiChatStatus(enabled: true, provider: 'agy_hydrogen');
+
+  @override
+  Future<AiChatJobSnapshot?> latestJob(String accountId) async => latest;
+
+  @override
+  Future<String> startJob({
+    required String accountId,
+    required String message,
+    List<Map<String, String>> history = const [],
+    String? timezone,
+  }) async {
+    startedQuestions.add(message);
+    return 'job-${startedQuestions.length}';
+  }
+
+  @override
+  Stream<AiChatEvent> streamJob({
+    required String accountId,
+    required String jobId,
+    int after = 0,
+  }) {
+    streamAfters.add(after);
+    final c = StreamController<AiChatEvent>(sync: true);
+    streams.add(c);
+    return c.stream;
+  }
+
+  @override
+  Future<void> cancelJob({
+    required String accountId,
+    required String jobId,
+  }) async {
+    canceledJobIds.add(jobId);
+  }
+
+  @override
+  void close() {
+    for (final c in streams) {
+      if (!c.isClosed) unawaited(c.close());
+    }
+  }
 }

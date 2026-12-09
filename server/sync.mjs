@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { isIP } from 'node:net';
@@ -147,6 +148,11 @@ async function streamChat(request, response, { provider, input, readLedger, auth
   const disconnected = () => controller.abort(new Error('client_disconnected'));
   const closedRequest = () => { if (!request.complete) disconnected(); };
   const timer = setTimeout(deadline, 120_000).unref();
+  const keepalive = setInterval(() => {
+    if (!response.destroyed && response.headersSent && !response.writableEnded) {
+      response.write(': keepalive\n\n');
+    }
+  }, 10_000).unref();
   request.once('aborted', disconnected);
   request.once('close', closedRequest);
   response.once('close', disconnected);
@@ -186,6 +192,7 @@ async function streamChat(request, response, { provider, input, readLedger, auth
   } finally {
     controller.abort();
     clearTimeout(timer);
+    clearInterval(keepalive);
     response.setTimeout(0);
     response.off('timeout', deadline);
     request.off('aborted', disconnected);
@@ -204,6 +211,228 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
   }
   const limit = authLimits();
   const admitChat = aiAdmission();
+  const jobIdPattern = /^[0-9a-f-]{36}$/;
+  const jobTtlMs = 15 * 60 * 1000;
+  const jobsByAccount = new Map();
+  const jobsById = new Map();
+
+  function sweepJobs() {
+    const now = Date.now();
+    for (const [accId, job] of jobsByAccount) {
+      if (job.status !== 'running' && job.finishedAt && now - job.finishedAt > jobTtlMs) {
+        jobsByAccount.delete(accId);
+        jobsById.delete(job.id);
+      }
+    }
+  }
+
+  function snapshotJob(job) {
+    return {
+      jobId: job.id,
+      question: job.question,
+      status: job.status,
+      statusText: job.statusText,
+      text: job.text,
+      refusalReason: job.refusalReason,
+      errorCode: job.errorCode,
+      errorMessage: job.errorMessage,
+      revision: job.revision,
+      asOf: job.asOf,
+      toolsUsed: job.toolsUsed,
+      lastSeq: job.lastSeq,
+    };
+  }
+
+  function startBackgroundJob({ accountId, sessionToken, input, provider, release }) {
+    sweepJobs();
+    const prev = jobsByAccount.get(accountId);
+    if (prev && prev.status !== 'running') {
+      jobsByAccount.delete(accountId);
+      jobsById.delete(prev.id);
+    }
+    const job = {
+      id: randomUUID(),
+      accountId,
+      sessionToken,
+      question: input.message,
+      status: 'running',
+      statusText: '正在核对问题范围…',
+      text: '',
+      refusalReason: null,
+      errorCode: null,
+      errorMessage: null,
+      revision: null,
+      asOf: null,
+      toolsUsed: [],
+      events: [],
+      lastSeq: 0,
+      createdAt: Date.now(),
+      finishedAt: null,
+      controller: new AbortController(),
+      listeners: new Set(),
+    };
+    jobsByAccount.set(accountId, job);
+    jobsById.set(job.id, job);
+
+    function pushEvent(type, data) {
+      const seq = ++job.lastSeq;
+      job.events.push({ seq, type, data });
+      if (type === 'status' && typeof data.text === 'string') {
+        job.statusText = data.text;
+      } else if (type === 'delta' && typeof data.text === 'string') {
+        job.statusText = null;
+        job.text += data.text;
+      } else if (type === 'refused') {
+        job.statusText = null;
+        job.text = data.text;
+        job.refusalReason = data.reason ?? 'refused';
+      } else if (type === 'done') {
+        job.status = job.refusalReason ? 'refused' : 'done';
+        job.statusText = null;
+        job.revision = data.revision ?? null;
+        job.asOf = data.asOf ?? null;
+        job.toolsUsed = Array.isArray(data.toolsUsed) ? data.toolsUsed : [];
+      } else if (type === 'error') {
+        if (job.status === 'running') job.status = data.code === 'ai_stopped' ? 'stopped' : 'error';
+        job.statusText = null;
+        job.errorCode = data.code ?? 'ai_unavailable';
+        job.errorMessage = data.message ?? '理财助手暂时无法完成回答，请稍后重试。';
+      }
+      for (const notify of job.listeners) notify();
+    }
+
+    pushEvent('status', { text: '正在核对问题范围…' });
+    const { signal } = job.controller;
+    const deadlineTimer = setTimeout(() => job.controller.abort(new Error('ai_timeout')), 120_000).unref();
+
+    const authorizeJob = () => {
+      const result = store.authorize(sessionToken, accountId);
+      if (result.error) throw new HttpError(result.error === 'account_changed' ? 409 : 401, result.error);
+    };
+    let nextAuthCheck = 0;
+
+    (async () => {
+      try {
+        await Promise.race([
+          once(signal, 'abort').then(() => { throw signal.reason; }),
+          runAiChat({
+            provider,
+            input,
+            signal,
+            readLedger: () => {
+              authorizeJob();
+              pushEvent('status', { text: '正在分析账本并生成回答…' });
+              const ledger = store.readLedger(sessionToken, accountId);
+              if (ledger.error) throw new HttpError(ledger.error === 'account_changed' ? 409 : 401, ledger.error);
+              return ledger;
+            },
+            emit: async (type, data) => {
+              signal.throwIfAborted();
+              if (type !== 'delta' || Date.now() >= nextAuthCheck) {
+                authorizeJob();
+                nextAuthCheck = Date.now() + 1_000;
+              }
+              pushEvent(type, data);
+            },
+          }),
+        ]);
+      } catch (error) {
+        if (job.status === 'running') {
+          const stopped = signal.reason?.message === 'user_stopped' || signal.reason?.message === 'session_ended';
+          const expired = error instanceof HttpError && [401, 409].includes(error.status);
+          const timeout = signal.reason?.message === 'ai_timeout';
+          const code = stopped ? 'ai_stopped' : expired ? error.message : timeout ? 'ai_timeout' : 'ai_unavailable';
+          const message = stopped ? '已停止生成。'
+            : expired ? '登录状态已变更，请重新打开账本。'
+              : timeout ? '回答超时，请缩小问题范围后重试。'
+                : '理财助手暂时无法完成回答，请稍后重试。';
+          pushEvent('error', { code, message });
+        }
+      } finally {
+        clearTimeout(deadlineTimer);
+        job.finishedAt = Date.now();
+        release();
+        for (const notify of job.listeners) notify();
+      }
+    })();
+
+    return { jobId: job.id, status: 'running' };
+  }
+
+  function cancelJobsForSession(sessionToken) {
+    if (!sessionToken) return;
+    for (const [accId, job] of jobsByAccount) {
+      if (job.sessionToken === sessionToken) {
+        if (job.status === 'running') job.controller.abort(new Error('session_ended'));
+        jobsByAccount.delete(accId);
+        jobsById.delete(job.id);
+      }
+    }
+  }
+
+  async function streamBackgroundJob(request, response, { jobId, accountId, after }) {
+    sweepJobs();
+    const job = jobsById.get(jobId);
+    if (!job || job.accountId !== accountId) throw new HttpError(404, 'not_found');
+    if (response.destroyed) return;
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no',
+    });
+    response.flushHeaders();
+
+    let cursor = after;
+    let closed = false;
+    let resolveWait = null;
+    const wake = () => {
+      if (resolveWait) {
+        const fn = resolveWait;
+        resolveWait = null;
+        fn();
+      }
+    };
+    const onDisconnect = () => {
+      closed = true;
+      wake();
+    };
+    const keepalive = setInterval(() => {
+      if (!closed && !response.destroyed && !response.writableEnded) {
+        response.write(': keepalive\n\n');
+      }
+    }, 10_000).unref();
+
+    request.once('aborted', onDisconnect);
+    response.once('close', onDisconnect);
+    job.listeners.add(wake);
+
+    try {
+      while (!closed && !response.destroyed && !response.writableEnded) {
+        while (cursor < job.events.length) {
+          const ev = job.events[cursor++];
+          if (ev.seq <= after) continue;
+          const frame = `id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev.data)}\n\n`;
+          if (!response.write(frame)) {
+            await Promise.race([
+              once(response, 'drain'),
+              new Promise(resolve => { if (closed) resolve(); else resolveWait = resolve; }),
+            ]);
+          }
+          if (ev.type === 'done' || ev.type === 'error' || closed) {
+            closed = true;
+            break;
+          }
+        }
+        if (closed || job.status !== 'running') break;
+        await new Promise(resolve => { resolveWait = resolve; });
+      }
+    } finally {
+      clearInterval(keepalive);
+      job.listeners.delete(wake);
+      request.off('aborted', onDisconnect);
+      response.off('close', onDisconnect);
+      if (!response.destroyed && !response.writableEnded) response.end();
+    }
+  }
 
   function authorizeAccount(request) {
     const accountId = request.headers['x-finance-account'];
@@ -262,6 +491,31 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
         release();
       }
     },
+    [`GET ${api}/ai/jobs/latest`](request, response) {
+      const accountId = authorizeAccount(request);
+      if (request.url.includes('?')) throw new HttpError(400, 'invalid_ai_request');
+      sweepJobs();
+      const job = jobsByAccount.get(accountId);
+      send(response, 200, { job: job ? snapshotJob(job) : null });
+    },
+    async [`POST ${api}/ai/jobs`](request, response) {
+      const accountId = authorizeAccount(request);
+      if (request.url.includes('?')) throw new HttpError(400, 'invalid_ai_request');
+      if (!aiProvider) throw new HttpError(503, 'ai_unavailable');
+      const raw = await jsonBody(request, 32 * 1024);
+      authorizeAccount(request);
+      let input;
+      try {
+        input = validateChatBody(raw);
+      } catch {
+        throw new HttpError(400, 'invalid_ai_request');
+      }
+      const release = admitChat(accountId, clientAddress(request));
+      const created = startBackgroundJob({
+        accountId, sessionToken: getSession(request), input, provider: aiProvider, release,
+      });
+      send(response, 201, created);
+    },
     [`GET ${api}/health`]: (_request, response) => send(response, 200, { status: 'ok' }),
     async [`POST ${api}/register`](request, response) {
       const credentials = await jsonBody(request, 4096);
@@ -287,8 +541,10 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
       send(response, 204);
     },
     [`POST ${api}/logout`](request, response) {
-      const result = store.logout(getSession(request), request.headers['x-finance-account']);
+      const token = getSession(request);
+      const result = store.logout(token, request.headers['x-finance-account']);
       if (result.error) throw new HttpError(409, result.error);
+      cancelJobsForSession(token);
       response.setHeader('Set-Cookie', `${sessionCookie}=; Max-Age=0; ${cookieDirectives}`);
       send(response, 204);
     },
@@ -317,13 +573,42 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
 
   return createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (request, response) => {
     try {
-      const path = request.url?.split('?', 1)[0];
+      const [path, query = ''] = (request.url ?? '').split('?', 2);
       const handler = handlers[`${request.method} ${path}`];
-      if (!handler) throw new HttpError(404, 'not_found');
+      const jobStreamMatch = !handler && request.method === 'GET'
+        ? path.match(/^\/api\/sync\/v1\/ai\/jobs\/([0-9a-f-]{36})\/stream$/) : null;
+      const jobCancelMatch = !handler && request.method === 'POST'
+        ? path.match(/^\/api\/sync\/v1\/ai\/jobs\/([0-9a-f-]{36})\/cancel$/) : null;
+      if (!handler && !jobStreamMatch && !jobCancelMatch) throw new HttpError(404, 'not_found');
       if (request.method !== 'GET' && request.headers.origin !== origin) {
         throw new HttpError(403, 'origin_rejected');
       }
-      await handler(request, response);
+      if (handler) {
+        await handler(request, response);
+      } else if (jobStreamMatch) {
+        const accountId = authorizeAccount(request);
+        let after = 0;
+        if (query) {
+          const params = new URLSearchParams(query);
+          const keys = [...params.keys()];
+          if (keys.length !== 1 || keys[0] !== 'after' || !/^\d+$/.test(params.get('after') ?? '')) {
+            throw new HttpError(400, 'invalid_ai_request');
+          }
+          after = Number(params.get('after'));
+          if (!Number.isSafeInteger(after) || after < 0) throw new HttpError(400, 'invalid_ai_request');
+        }
+        await streamBackgroundJob(request, response, { jobId: jobStreamMatch[1], accountId, after });
+      } else if (jobCancelMatch) {
+        const accountId = authorizeAccount(request);
+        if (query) throw new HttpError(400, 'invalid_ai_request');
+        sweepJobs();
+        const job = jobsById.get(jobCancelMatch[1]);
+        if (!job || job.accountId !== accountId || !jobIdPattern.test(jobCancelMatch[1])) {
+          throw new HttpError(404, 'not_found');
+        }
+        if (job.status === 'running') job.controller.abort(new Error('user_stopped'));
+        send(response, 204);
+      }
     } catch (error) {
       if (request.socket.destroyed || response.writableEnded) return;
       if (error instanceof HttpError) {

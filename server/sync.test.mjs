@@ -238,6 +238,92 @@ test('revoking the session during the gate prevents a later ledger read or answe
   assert.equal(modelCalled, false);
 });
 
+test('background AI jobs survive client disconnect, replay missed deltas with after, isolate accounts, and honor cancel/logout', { timeout: 30_000 }, async t => {
+  const store = openStore(':memory:');
+  await store.provision(username, password);
+  const allowSecondDelta = Promise.withResolvers();
+  const secondJobCanceled = Promise.withResolvers();
+  let calls = 0;
+  const request = await createHarness(t, store, { aiProvider: {
+    gate: async () => '{"allowed":true,"reason":"finance"}',
+    async *stream({ signal }) {
+      const n = ++calls;
+      if (n === 1) {
+        yield { type: 'text', text: '第一段' };
+        await allowSecondDelta.promise;
+        yield { type: 'text', text: '第二段' };
+        return;
+      }
+      yield { type: 'text', text: '待取消' };
+      await once(signal, 'abort');
+      secondJobCanceled.resolve();
+    },
+  } });
+  const cookie1 = await signIn(request);
+  const reg2 = await request('/register', { method: 'POST', body: { username: 'second-bg', password } });
+  assert.equal(reg2.status, 204);
+  const cookie2 = reg2.headers.get('set-cookie').split(';', 1)[0];
+
+  assert.deepEqual(await (await request('/ai/jobs/latest', { cookie: cookie1, accountId: '1' })).json(), { job: null });
+  const createdRes = await request('/ai/jobs', {
+    method: 'POST', cookie: cookie1, accountId: '1', body: { message: '本月预算？' },
+  });
+  assert.equal(createdRes.status, 201);
+  const { jobId } = await createdRes.json();
+  assert.ok(jobId);
+
+  // Account 2 cannot view or cancel Account 1's job.
+  assert.deepEqual(await (await request('/ai/jobs/latest', { cookie: cookie2, accountId: '2' })).json(), { job: null });
+  assert.equal((await request(`/ai/jobs/${jobId}/stream`, { cookie: cookie2, accountId: '2' })).status, 404);
+  assert.equal((await request(`/ai/jobs/${jobId}/cancel`, { method: 'POST', cookie: cookie2, accountId: '2' })).status, 404);
+
+  // Attach SSE stream, read first delta, then disconnect like a backgrounded mobile tab.
+  const abort1 = new AbortController();
+  const stream1 = await request(`/ai/jobs/${jobId}/stream`, { cookie: cookie1, accountId: '1', signal: abort1.signal });
+  assert.equal(stream1.status, 200);
+  const reader1 = stream1.body.getReader();
+  const dec = new TextDecoder();
+  let seen = '';
+  while (!seen.includes('第一段')) {
+    const chunk = await reader1.read();
+    if (chunk.done) break;
+    seen += dec.decode(chunk.value, { stream: true });
+  }
+  const idMatch = [...seen.matchAll(/^id: (\d+)$/gm)].at(-1);
+  assert.ok(idMatch);
+  const lastSeq = Number(idMatch[1]);
+  abort1.abort();
+
+  // Model continues running and finishes while client is disconnected.
+  allowSecondDelta.resolve();
+  // Reconnect with ?after=lastSeq and receive missed delta + done without duplicating 第一段.
+  const stream2 = await request(`/ai/jobs/${jobId}/stream?after=${lastSeq}`, { cookie: cookie1, accountId: '1' });
+  assert.equal(stream2.status, 200);
+  const rest = await stream2.text();
+  assert.doesNotMatch(rest, /第一段/);
+  assert.match(rest, /第二段[\s\S]+event: done/);
+
+  const latest = await (await request('/ai/jobs/latest', { cookie: cookie1, accountId: '1' })).json();
+  assert.equal(latest.job.jobId, jobId);
+  assert.equal(latest.job.status, 'done');
+  assert.equal(latest.job.text, '第一段第二段');
+
+  // Explicit cancel aborts upstream and frees the active slot.
+  const created2 = await (await request('/ai/jobs', {
+    method: 'POST', cookie: cookie1, accountId: '1', body: { message: '现金流？' },
+  })).json();
+  assert.equal((await request('/ai/jobs', {
+    method: 'POST', cookie: cookie1, accountId: '1', body: { message: '并发问题' },
+  })).status, 429);
+  assert.equal((await request(`/ai/jobs/${created2.jobId}/cancel`, {
+    method: 'POST', cookie: cookie1, accountId: '1',
+  })).status, 204);
+  await secondJobCanceled.promise;
+
+  // Logout clears jobs for that session.
+  assert.equal((await request('/logout', { method: 'POST', cookie: cookie1, accountId: '1' })).status, 204);
+});
+
 test('public health, session authentication, Origin enforcement and credential rotation', async (t) => {
   const store = openStore(':memory:');
   await store.provision(username, password);

@@ -52,14 +52,29 @@ class _Conversation extends ConsumerStatefulWidget {
   ConsumerState<_Conversation> createState() => _ConversationState();
 }
 
-class _ConversationState extends ConsumerState<_Conversation> {
+class _ConversationState extends ConsumerState<_Conversation>
+    with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   bool _following = true;
   bool _scrollScheduled = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.read(aiChatProvider.notifier).onAppResumed();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _input.dispose();
     _scroll.dispose();
     super.dispose();

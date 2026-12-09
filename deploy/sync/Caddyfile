@@ -15,7 +15,8 @@
 
 :8080 {
   root * /srv
-  @compressible not path /api/sync/v1/ai/chat
+  @ai_stream path /api/sync/v1/ai/chat /api/sync/v1/ai/jobs/*/stream
+  @compressible not path /api/sync/v1/ai/chat /api/sync/v1/ai/jobs/*/stream
   encode @compressible zstd gzip
 
   header {
@@ -28,7 +29,7 @@
     Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; frame-ancestors 'none'; img-src 'self' data: blob:; manifest-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
   }
 
-  handle /api/sync/v1/ai/chat {
+  handle @ai_stream {
     reverse_proxy sync:8081 {
       flush_interval -1
       header_up X-Finance-Client-IP {http.request.remote.host}

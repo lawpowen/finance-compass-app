@@ -80,17 +80,74 @@ test('runAgyTurn executes gate, tool selection, and true incremental streaming a
     { role: 'user', content: '<user_ledger_data>{"month":"2026-01"}</user_ledger_data>' },
     { role: 'user', content: JSON.stringify({ question: '查青禾测试厨房', untrustedHistory: [] }) },
   ];
-  const toolSelection = await runAgyTurn({ model, messages: chatMessages, tools: [toolDef] }, {
+  let toolSpawns = 0;
+  const toolDeltas = [];
+  const toolSelection = await runAgyTurn({
+    model,
+    messages: chatMessages,
+    tools: [toolDef],
+    onDelta: async d => { toolDeltas.push(d); },
+  }, {
     cwd,
-    launch: () => fakeChild((_line, child) => {
-      sendFrame(child, { event: 'init', init: { model, cwd, permission_mode: 'strict' } });
-      sendFrame(child, { event: 'result', result: { status: 'SUCCESS',
-        structured_output: { operation: 'search_transactions', arguments: '{"query":"青禾测试厨房"}' } } });
-      child.stdout.end();
-    }),
+    launch: () => {
+      toolSpawns++;
+      return fakeChild((_line, child) => {
+        sendFrame(child, { event: 'init', init: { model, cwd, permission_mode: 'strict' } });
+        sendFrame(child, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'ACTIVE', text_delta: '[[FINANCE_' } });
+        sendFrame(child, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'DONE', text_delta: 'TOOL_CALL]]{"operation":"search_transactions","arguments":{"query":"青禾测试厨房"}}' } });
+        sendFrame(child, { event: 'result', result: { status: 'SUCCESS' } });
+        child.stdout.end();
+      });
+    },
   });
+  assert.equal(toolSpawns, 1);
+  assert.deepEqual(toolDeltas, []);
   assert.equal(toolSelection.toolCall.name, 'search_transactions');
   assert.equal(toolSelection.toolCall.arguments, '{"query":"青禾测试厨房"}');
+
+  // Direct answer with tools provided runs in a single spawn and streams incrementally.
+  let directSpawns = 0;
+  const directDeltas = [];
+  const directAnswer = await runAgyTurn({
+    model,
+    messages: chatMessages,
+    tools: [toolDef],
+    onDelta: async d => { directDeltas.push(d); },
+  }, {
+    cwd,
+    launch: () => {
+      directSpawns++;
+      return fakeChild((_line, child) => {
+        sendFrame(child, { event: 'init', init: { model, cwd, permission_mode: 'strict' } });
+        sendFrame(child, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'ACTIVE', text_delta: '[' } });
+        sendFrame(child, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'ACTIVE', text_delta: '说明] 共 2 笔，' } });
+        sendFrame(child, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'DONE', text_delta: '合计 MYR 49.73。' } });
+        sendFrame(child, { event: 'result', result: { status: 'SUCCESS' } });
+        child.stdout.end();
+      });
+    },
+  });
+  assert.equal(directSpawns, 1);
+  assert.deepEqual(directDeltas, ['[说明] 共 2 笔，', '合计 MYR 49.73。']);
+  assert.equal(directAnswer.text, '[说明] 共 2 笔，合计 MYR 49.73。');
+
+  // Malformed or unauthorized tool call fails closed.
+  for (const badPayload of [
+    '[[FINANCE_TOOL_CALL]]not-json',
+    '[[FINANCE_TOOL_CALL]]{"operation":"unknown_tool","arguments":{}}',
+    '[[FINANCE_TOOL_CALL]]{"operation":"search_transactions","arguments":{"unknown":1}}',
+    '[[FINANCE_TOOL_CALL]]{"operation":"search_transactions","arguments":{}}',
+  ]) {
+    await assert.rejects(runAgyTurn({ model, messages: chatMessages, tools: [toolDef] }, {
+      cwd,
+      launch: () => fakeChild((_line, child) => {
+        sendFrame(child, { event: 'init', init: { model, cwd, permission_mode: 'strict' } });
+        sendFrame(child, { event: 'step_update', step_update: { step_type: 'agent_response', state: 'DONE', text_delta: badPayload } });
+        sendFrame(child, { event: 'result', result: { status: 'SUCCESS' } });
+        child.stdout.end();
+      }),
+    }));
+  }
 
   const deltas = [];
   const answer = await runAgyTurn({
