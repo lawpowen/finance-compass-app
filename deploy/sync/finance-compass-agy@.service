@@ -1,0 +1,32 @@
+[Unit]
+Description=Finance Compass private Antigravity CLI/Hydrogen gateway for %i
+After=network.target
+
+[Service]
+Type=simple
+User=%i
+Environment=FINANCE_AI_MODEL=gemini-4-hydrogen-low
+Environment=FINANCE_AGY_SOCKET=/var/lib/finance-compass-agy-%i/chat.sock
+Environment=FINANCE_AGY_WORKDIR=/run/finance-compass-agy-work-%i
+Environment=FINANCE_AGY_BIN=/home/%i/finance-compass-deploy/agy-bridge/bin/agy
+EnvironmentFile=-/etc/finance-compass/agy-%i.env
+StateDirectory=finance-compass-agy-%i
+StateDirectoryMode=0700
+RuntimeDirectory=finance-compass-agy-work-%i
+RuntimeDirectoryMode=0700
+WorkingDirectory=/run/finance-compass-agy-work-%i
+UMask=0077
+ExecStart=/usr/local/bin/node /home/%i/finance-compass-deploy/agy-bridge/current/agy-gateway.mjs
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+InaccessiblePaths=-/run/docker.sock
+LimitCORE=0
+KillMode=control-group
+TimeoutStopSec=10s
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

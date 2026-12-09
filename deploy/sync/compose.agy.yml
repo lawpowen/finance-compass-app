@@ -1,0 +1,17 @@
+# Layer over compose.yml when the sync service uses the host's Finance-only Antigravity CLI socket.
+services:
+  sync:
+    environment:
+      FINANCE_AI_PROVIDER: agy_hydrogen
+      FINANCE_AI_MODEL: "${FINANCE_AI_MODEL:-gemini-4-hydrogen-low}"
+      FINANCE_AI_GATE_MODEL: "${FINANCE_AI_GATE_MODEL:-gemini-4-hydrogen-low}"
+      FINANCE_AI_AGY_SOCKET: /run/finance-agy/chat.sock
+      FINANCE_AI_BASE_URL: ""
+      FINANCE_AI_API_KEY: ""
+    volumes:
+      - type: bind
+        source: "${FINANCE_AI_AGY_DIR:?Set FINANCE_AI_AGY_DIR to the host socket directory}"
+        target: /run/finance-agy
+        read_only: true
+        bind:
+          create_host_path: false

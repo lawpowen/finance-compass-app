@@ -234,7 +234,7 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
     [`GET ${api}/ai/status`](request, response) {
       authorizeAccount(request);
       if (request.url.includes('?')) throw new HttpError(400, 'invalid_ai_request');
-      send(response, 200, aiProvider ? { enabled: true, streaming: true, provider: aiProvider.name === 'codex_terra' ? 'codex_terra' : 'openai_compatible' } : { enabled: false });
+      send(response, 200, aiProvider ? { enabled: true, streaming: true, provider: aiProvider.name === 'codex_terra' || aiProvider.name === 'agy_hydrogen' ? aiProvider.name : 'openai_compatible' } : { enabled: false });
     },
     async [`POST ${api}/ai/chat`](request, response) {
       const accountId = authorizeAccount(request);

@@ -255,3 +255,54 @@ test('authenticated AI status identifies Terra with only its public adapter name
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { enabled: true, streaming: true, provider: 'codex_terra' });
 });
+
+function agyHydrogen(socketPath, options) {
+  return createAiProvider({
+    FINANCE_AI_PROVIDER: 'agy_hydrogen', FINANCE_AI_MODEL: 'gemini-4-hydrogen-low',
+    FINANCE_AI_AGY_SOCKET: socketPath,
+    FINANCE_AI_BASE_URL: 'http://unused.invalid', FINANCE_AI_API_KEY: 'unused-test-key',
+  }, options);
+}
+
+test('Antigravity Hydrogen uses its private socket, rejects invalid models, and exposes agy_hydrogen status', async t => {
+  const config = { FINANCE_AI_PROVIDER: 'agy_hydrogen', FINANCE_AI_AGY_SOCKET: uniqueSocket() };
+  assert.equal(createAiProvider({ ...config, FINANCE_AI_MODEL: 'gpt-6.1-terra' }), null);
+  assert.equal(createAiProvider({ ...config, FINANCE_AI_MODEL: 'gemini-4-hydrogen-low',
+    FINANCE_AI_GATE_MODEL: 'gemini-4-hydrogen-high' }), null);
+  for (const invalid of [undefined, '', 'relative/run.sock', 'http://host/run.sock']) {
+    assert.equal(agyHydrogen(invalid), null);
+  }
+
+  const received = [];
+  const path = await gateway(t, (req, res, body) => {
+    received.push({ path: req.url, authorization: req.headers.authorization, body });
+    if (!body.stream) return gateReply(res);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write(event({ content: '流式回复' }));
+    res.write(event({}, 'stop'));
+    res.end('data: [DONE]\n\n');
+  }, uniqueSocket());
+  const client = agyHydrogen(path);
+  assert.equal(await client.gate({ messages }), gateJson);
+  const chunks = [];
+  for await (const chunk of client.stream({ messages, tools: [tool] })) chunks.push(chunk);
+  assert.deepEqual(chunks, [{ type: 'text', text: '流式回复' }]);
+  assert.equal(received[0].body.model, 'gemini-4-hydrogen-low');
+  assert.equal(received[0].authorization, undefined);
+
+  const store = openStore(':memory:');
+  const session = await store.register('test-agy-owner', 'test-agy-owner-password');
+  const server = createSyncServer({ store, aiProvider: agyHydrogen(uniqueSocket()), origin: 'https://example.test' });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    store.close();
+  });
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/sync/v1/ai/status`, {
+    headers: { Cookie: '__Host-finance_session=' + session.token, 'X-Finance-Account': '1' },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { enabled: true, streaming: true, provider: 'agy_hydrogen' });
+});

@@ -132,26 +132,32 @@ function postToSocket(socketPath, { headers, body, signal }) {
   });
 }
 
+const agyHydrogenModelPattern = /^gemini-4-hydrogen-(low|medium|high|xhigh)$/;
+
 // A provider exposes a text-only scope gate and a chat stream. Adapters own
 // transport details; account identity, ledger access and tool execution stay
 // in the sync service.
 export function createAiProvider(env = process.env, options = {}) {
   const name = env.FINANCE_AI_PROVIDER?.trim() || 'openai_compatible';
   const codex = name === 'codex_terra';
-  if (!codex && name !== 'openai_compatible') return null;
+  const agy = name === 'agy_hydrogen';
+  const socketProvider = codex || agy;
+  if (!socketProvider && name !== 'openai_compatible') return null;
   const endpoint = codex ? localSocketPath(env.FINANCE_AI_CODEX_SOCKET) :
-    completionEndpoint(env.FINANCE_AI_BASE_URL?.trim());
+    agy ? localSocketPath(env.FINANCE_AI_AGY_SOCKET) :
+      completionEndpoint(env.FINANCE_AI_BASE_URL?.trim());
   const model = env.FINANCE_AI_MODEL?.trim();
   const gateModel = env.FINANCE_AI_GATE_MODEL?.trim() || model;
   if (codex && (model !== 'gpt-6.1-terra' || gateModel !== model)) return null;
+  if (agy && (!agyHydrogenModelPattern.test(model ?? '') || gateModel !== model)) return null;
   const validModel = value => value && value.length <= 256 && !/[\x00-\x1f\x7f]/.test(value);
-  const token = codex ? undefined : env.FINANCE_AI_API_KEY?.trim();
+  const token = socketProvider ? undefined : env.FINANCE_AI_API_KEY?.trim();
   if (!endpoint || !validModel(model) ||
       !validModel(gateModel) || (token && !/^[\x21-\x7e]+$/.test(token))) return null;
   const timeout = Number(env.FINANCE_AI_TIMEOUT_MS);
   const timeoutMs = Number.isSafeInteger(timeout) && timeout > 0
     ? Math.min(timeout, 120_000) : defaultTimeoutMs;
-  const post = codex ? postToSocket : options.fetchImpl ?? fetch;
+  const post = socketProvider ? postToSocket : options.fetchImpl ?? fetch;
 
   async function request(body, signal) {
     const response = await post(endpoint, {
