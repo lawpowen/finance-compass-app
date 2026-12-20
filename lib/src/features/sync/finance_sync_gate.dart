@@ -13,6 +13,7 @@ import '../../core/database/app_database.dart';
 import '../../core/providers/database_provider.dart';
 import '../../core/providers/repository_provider.dart';
 import '../../core/settings/app_settings_controller.dart';
+import '../../core/sync/ledger_cache.dart';
 import '../../core/sync/ledger_outbox.dart';
 import '../../core/sync/ledger_sync.dart';
 import '../../core/sync/push_notifications.dart';
@@ -28,10 +29,18 @@ class FinanceSyncGate extends StatefulWidget {
     super.key,
     required this.settingsController,
     this.localOnly = false,
+    @visibleForTesting this.api,
+    @visibleForTesting this.outboxStore,
+    @visibleForTesting this.cacheStore,
+    @visibleForTesting this.databaseOpener,
   });
 
   final AppSettingsController settingsController;
   final bool localOnly;
+  final LedgerSyncApi? api;
+  final LedgerOutboxStore? outboxStore;
+  final LedgerCacheStore? cacheStore;
+  final Future<AppDatabase> Function()? databaseOpener;
 
   @override
   State<FinanceSyncGate> createState() => _FinanceSyncGateState();
@@ -47,8 +56,9 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
-  late final _api = LedgerSyncApi(_client, Uri.base);
-  late final _outbox = openLedgerOutboxStore();
+  late final _api = widget.api ?? LedgerSyncApi(_client, Uri.base);
+  late final _outbox = widget.outboxStore ?? openLedgerOutboxStore();
+  late final _cache = widget.cacheStore ?? openLedgerCacheStore();
   LedgerSyncSession? _session;
   AppDatabase? _database;
   bool _offline = false;
@@ -213,8 +223,17 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
       }
       unawaited(
           reconcileBrowserPush(remote.accountId, verifiedTransition: true));
+      unawaited(_cache
+          .write(CachedSyncedLedger(
+            accountId: remote.accountId,
+            username: remote.username,
+            revision: remote.revision,
+            snapshot: remote.snapshot,
+            cachedAt: DateTime.now().toUtc(),
+          ))
+          .catchError((_) {}));
       final restored = await _outbox.read(remote.accountId, remote.username);
-      openingDatabase = await openSyncDatabase();
+      openingDatabase = await (widget.databaseOpener ?? openSyncDatabase)();
       final repository = await FinanceRepository.load(openingDatabase);
       final snapshot = restored?.latest?.snapshot ??
           restored?.head.snapshot ??
@@ -227,6 +246,7 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
         _api,
         remote,
         outboxStore: _outbox,
+        cacheStore: _cache,
         restored: restored,
       );
       _database = openingDatabase;
@@ -236,6 +256,11 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
       session.addListener(_protectDraft);
       session.kickBackgroundSync();
     } on SyncException catch (error) {
+      if (authenticate == null &&
+          (error.status == null || error.status! >= 500)) {
+        final openedOffline = await _openCachedOffline();
+        if (openedOffline) return;
+      }
       if (authenticate != null || error.status != 401) _error = error.message;
     } on LedgerOutboxConflict catch (error) {
       _error = error.toString();
@@ -249,10 +274,54 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
     }
   }
 
+  Future<bool> _openCachedOffline() async {
+    AppDatabase? openingDatabase;
+    try {
+      final cached = await _cache.read();
+      if (cached == null) return false;
+      final restored = await _outbox.read(cached.accountId, cached.username);
+      openingDatabase = await (widget.databaseOpener ?? openSyncDatabase)();
+      final repository = await FinanceRepository.load(openingDatabase);
+      final snapshot = restored?.latest?.snapshot ??
+          restored?.head.snapshot ??
+          cached.snapshot;
+      if (snapshot != null) {
+        await repository.restoreSyncedSnapshot(snapshot);
+      }
+      if (!mounted) return false;
+      final session = LedgerSyncSession(
+        _api,
+        (
+          accountId: cached.accountId,
+          username: cached.username,
+          revision: cached.revision,
+          snapshot: cached.snapshot,
+        ),
+        outboxStore: _outbox,
+        cacheStore: _cache,
+        restored: restored,
+        offlineStartup: true,
+      );
+      _database = openingDatabase;
+      openingDatabase = null;
+      _session = session;
+      _registering = false;
+      session.addListener(_protectDraft);
+      session.kickBackgroundSync();
+      return true;
+    } catch (_) {
+      await openingDatabase?.close();
+      return false;
+    }
+  }
+
   Future<void> _logout() async {
     final session = _session;
     if (session == null) return;
     await session.logout(before: () => disableBrowserPush(session));
+    if (!session.hasPending) {
+      await _cache.clear();
+    }
     if (!mounted) return;
     setState(_closeLedger);
   }
@@ -354,6 +423,8 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
         width: size,
         height: size,
         excludeFromSemantics: true,
+        errorBuilder: (_, __, ___) =>
+            Icon(Icons.account_balance_wallet_rounded, size: size),
       );
 
   Widget _mobileLogin(ThemeData theme) => ConstrainedBox(
@@ -606,7 +677,9 @@ class _SyncSettingsActions extends ConsumerWidget {
                   ? session.sizeNotice
                   : session.hasPending
                       ? session.message
-                      : null,
+                      : session.offlineStartup
+                          ? '离线模式 · 点击重新连接服务器'
+                          : null,
               onTap: session.busy || session.repairingSize
                   ? null
                   : () {
@@ -733,13 +806,22 @@ class _SyncFrameState extends ConsumerState<LedgerSyncFrame> {
     final checkingDraftOwner = session.sizeNotice != null &&
         !session.needsRecovery &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (_polling || (!_canPoll && !checkingDraftOwner)) return;
+    final checkingOffline = session.offlineStartup &&
+        !session.needsRecovery &&
+        !session.busy;
+    if (_polling || (!_canPoll && !checkingDraftOwner && !checkingOffline)) {
+      return;
+    }
     _polling = true;
     try {
       // Fetch without blocking the UI, then verify that the user did not
       // enter an editor or start a write while the request was in flight.
       final revision =
           await session.api.readRevision(accountId: session.accountId);
+      if (session.offlineStartup) {
+        session.markOnline();
+        unawaited(reconcileBrowserPush(session.accountId));
+      }
       if (_canPoll && revision > session.revision) {
         final remote = await session.readRemote();
         if (!_canPoll || remote.revision <= session.revision) return;
@@ -749,7 +831,7 @@ class _SyncFrameState extends ConsumerState<LedgerSyncFrame> {
       }
     } on SyncException catch (error) {
       if (mounted &&
-          (_canPoll || checkingDraftOwner) &&
+          (_canPoll || checkingDraftOwner || checkingOffline) &&
           (error.status == 401 || error.code == 'account_changed')) {
         session.markAuthenticationExpired(error);
       }
@@ -772,6 +854,10 @@ class _SyncFrameState extends ConsumerState<LedgerSyncFrame> {
             children: [
               if (!recovering && session.sizeNotice != null)
                 _buildSizeNotice(context),
+              if (!recovering &&
+                  session.sizeNotice == null &&
+                  session.offlineStartup)
+                _buildOfflineBanner(context),
               Expanded(
                   child: Stack(fit: StackFit.expand, children: [
                 Visibility(
@@ -785,6 +871,35 @@ class _SyncFrameState extends ConsumerState<LedgerSyncFrame> {
           );
         },
         child: widget.child,
+      );
+
+  Widget _buildOfflineBanner(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_rounded, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      '离线模式（${session.username}）· 已加载本机缓存账本，联网后自动同步',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: session.busy ? null : _resumeSync,
+                  child: const Text('立即重连'),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
 
   Widget _buildSizeNotice(BuildContext context) => Material(

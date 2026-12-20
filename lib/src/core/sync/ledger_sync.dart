@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../data/finance_repository.dart';
 import '../utils/currency_formatter.dart';
+import 'ledger_cache.dart';
 import 'ledger_outbox.dart';
 
 final class SyncException implements Exception {
@@ -180,11 +181,15 @@ class LedgerSyncSession extends ChangeNotifier {
     this.api,
     LedgerRevision initial, {
     LedgerOutboxStore? outboxStore,
+    LedgerCacheStore? cacheStore,
     LedgerOutboxState? restored,
+    bool offlineStartup = false,
   })  : accountId = initial.accountId,
         username = initial.username,
         _revision = initial.revision,
-        _outboxStore = outboxStore ?? MemoryLedgerOutboxStore() {
+        _outboxStore = outboxStore ?? MemoryLedgerOutboxStore(),
+        _cacheStore = cacheStore,
+        _offlineStartup = offlineStartup {
     _setPending(restored, remote: initial);
   }
 
@@ -192,6 +197,8 @@ class LedgerSyncSession extends ChangeNotifier {
   final String accountId;
   final String username;
   final LedgerOutboxStore _outboxStore;
+  final LedgerCacheStore? _cacheStore;
+  bool _offlineStartup;
   int _revision;
   bool _busy = false;
   bool _requiresRefresh = false;
@@ -222,6 +229,7 @@ class LedgerSyncSession extends ChangeNotifier {
   bool get accountMismatch => _accountMismatch;
   bool get hasPending => _pending != null;
   bool get hasRejectedDraft => _rejectedDraft != null;
+  bool get offlineStartup => _offlineStartup;
   bool get _headNeedsSizeRepair =>
       _headBytes > api.maxRequestBytes || _pending?.rejectedBytes != null;
   bool get repairingSize =>
@@ -492,7 +500,11 @@ class LedgerSyncSession extends ChangeNotifier {
     LedgerRevision? remote,
     void Function(FinanceRepository)? onLocalCommit,
   ) {
-    if (remote != null) _revision = remote.revision;
+    if (remote != null) {
+      _revision = remote.revision;
+      _offlineStartup = false;
+      unawaited(_saveCache(remote.revision, remote.snapshot));
+    }
     _setPending(recovered, remote: remote);
     _rejectedDraft = null;
     _requiresRefresh = false;
@@ -569,11 +581,13 @@ class LedgerSyncSession extends ChangeNotifier {
           // An idempotent retry may acknowledge an older server revision.
           // Advance the tail only against that exact acknowledged version.
           _revision = acknowledged;
+          _offlineStartup = false;
           _setPending(next,
               knownSize:
                   acknowledged == head.baseRevision + 1 ? _latestBytes : null);
           _retryCount = 0;
           _message = null;
+          unawaited(_saveCache(acknowledged, head.snapshot));
           _changed();
         });
       }
@@ -659,6 +673,7 @@ class LedgerSyncSession extends ChangeNotifier {
                 if (error.code != 'account_changed') rethrow;
               }
               _signedOut = true;
+              await _clearCache();
             } finally {
               _paused = false;
               kickBackgroundSync();
@@ -668,7 +683,44 @@ class LedgerSyncSession extends ChangeNotifier {
   Future<LedgerRevision> readRemote() async {
     final remote = await api.read(accountId: accountId);
     _checkIdentity(remote);
+    markOnline();
+    unawaited(_saveCache(remote.revision, remote.snapshot));
     return remote;
+  }
+
+  void markOnline() {
+    if (!_offlineStartup) return;
+    _offlineStartup = false;
+    _changed();
+  }
+
+  Future<void> _saveCache(
+    int revision,
+    Map<String, dynamic>? snapshot,
+  ) async {
+    final cache = _cacheStore;
+    if (cache == null) return;
+    try {
+      await cache.write(CachedSyncedLedger(
+        accountId: accountId,
+        username: username,
+        revision: revision,
+        snapshot: snapshot,
+        cachedAt: DateTime.now().toUtc(),
+      ));
+    } catch (_) {
+      // Cache persistence is best-effort.
+    }
+  }
+
+  Future<void> _clearCache() async {
+    final cache = _cacheStore;
+    if (cache == null) return;
+    try {
+      await cache.clear();
+    } catch (_) {
+      // Cache cleanup is best-effort.
+    }
   }
 
   void _checkIdentity(LedgerRevision remote) {
@@ -702,6 +754,7 @@ class LedgerSyncSession extends ChangeNotifier {
             await _deviceHook(beforeResume);
             _authenticationExpired = false;
             _accountMismatch = false;
+            _offlineStartup = false;
             if (_message == _accountChanged.message) _message = null;
             kickBackgroundSync(immediate: true);
           }));

@@ -102,6 +102,8 @@ if ('serviceWorker' in navigator) {
 (() => {
   const databaseName = 'finance-compass-sync';
   const storeName = 'ledger-outbox';
+  const cacheStoreName = 'ledger-cache';
+  const activeCacheKey = 'active';
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -109,9 +111,13 @@ if ('serviceWorker' in navigator) {
         reject(new Error('IndexedDB is unavailable'));
         return;
       }
-      const request = window.indexedDB.open(databaseName, 1);
+      const request = window.indexedDB.open(databaseName, 2);
       let blocked = false;
-      request.onupgradeneeded = () => request.result.createObjectStore(storeName);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
+        if (!db.objectStoreNames.contains(cacheStoreName)) db.createObjectStore(cacheStoreName);
+      };
       request.onerror = () => reject(request.error);
       request.onblocked = () => {
         blocked = true;
@@ -124,13 +130,13 @@ if ('serviceWorker' in navigator) {
     });
   }
 
-  function openTransaction(database, mode) {
-    if (mode === 'readonly') return database.transaction(storeName, mode);
+  function openTransaction(database, mode, targetStore = storeName) {
+    if (mode === 'readonly') return database.transaction(targetStore, mode);
     try {
-      return database.transaction(storeName, mode, { durability: 'strict' });
+      return database.transaction(targetStore, mode, { durability: 'strict' });
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
-      return database.transaction(storeName, mode);
+      return database.transaction(targetStore, mode);
     }
   }
 
@@ -138,7 +144,7 @@ if ('serviceWorker' in navigator) {
     const database = await openDatabase();
     try {
       return await new Promise((resolve, reject) => {
-        const transaction = openTransaction(database, mode);
+        const transaction = openTransaction(database, mode, storeName);
         const store = transaction.objectStore(storeName);
         let result;
         transaction.oncomplete = () => resolve(result);
@@ -158,6 +164,27 @@ if ('serviceWorker' in navigator) {
             transaction.abort();
           }
         };
+      });
+    } finally {
+      database.close();
+    }
+  }
+
+  async function cacheTransaction(mode, action) {
+    const database = await openDatabase();
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = openTransaction(database, mode, cacheStoreName);
+        const store = transaction.objectStore(cacheStoreName);
+        let result;
+        transaction.oncomplete = () => resolve(result);
+        transaction.onabort = () => reject(transaction.error ?? new Error('Ledger cache transaction aborted'));
+        try {
+          result = action(store, (value) => { result = value; });
+        } catch (error) {
+          reject(error);
+          transaction.abort();
+        }
       });
     } finally {
       database.close();
@@ -187,6 +214,30 @@ if ('serviceWorker' in navigator) {
           store.put({ username, identity: nextIdentity, payload }, accountId);
         }
         return true;
+      });
+    },
+  });
+
+  window.FinanceCompassLedgerCache = Object.freeze({
+    read() {
+      return cacheTransaction('readonly', (store, setResult) => {
+        const request = store.get(activeCacheKey);
+        request.onsuccess = () => {
+          setResult(typeof request.result === 'string' ? request.result : null);
+        };
+      });
+    },
+
+    write(payload) {
+      if (typeof payload !== 'string') return Promise.reject(new Error('Invalid ledger cache payload'));
+      return cacheTransaction('readwrite', (store) => {
+        store.put(payload, activeCacheKey);
+      });
+    },
+
+    clear() {
+      return cacheTransaction('readwrite', (store) => {
+        store.delete(activeCacheKey);
       });
     },
   });
