@@ -34,7 +34,7 @@ flowchart TD
 
 原生通过 `NativeDatabase` 使用私有 SQLite 文件。浏览器本地模式通过 `database_connection_web.dart` 打开按站点和浏览器 profile 隔离的 Drift WASM 数据库。`deploy/selfhost/` 只交付静态资源。`deploy/sync/` 还包含独立的 Node.js 服务，Caddy 把同源 `/api/sync/v1/*` 代理到该服务。登录模式用 `sync_database_web.dart` 创建每标签页的内存工作副本，复用同一个 Drift schema v9。
 
-Repository 和数据库负责交易入账、余额保存及财务统计。同步会话在确认本机待上传数据已写入后发布界面状态。服务器保留按账号划分的完整快照及修订号。余额语义见[账户余额的计算与保存](DATA_DESIGN.md#账户余额的计算与保存)，写入及冲突见[同步数据与并发](SYNC_HOSTING.md#数据与并发)。
+Repository 和数据库负责交易入账、余额保存及财务统计。同步会话在确认本机待上传数据已写入后发布界面状态，并通过 IndexedDB（`finance-compass-sync` v2 的 `ledger-cache`）按账号缓存最新已同步快照（Web 38 起），使未退出登录的设备在断网或服务暂不可达时仍可直接打开并编辑同一份账本（叠加 `ledger-outbox` 待传改动），联网后自动同步回服务端；主动退出登录清除本机缓存。服务器保留按账号划分的完整快照及修订号。余额语义见[账户余额的计算与保存](DATA_DESIGN.md#账户余额的计算与保存)，写入及冲突见[同步数据与并发](SYNC_HOSTING.md#数据与并发)。
 
 `HomeScreen` 提供总览、账户、交易、预算、报表和设置六个主入口。页面通过 `financeRepositoryProvider` 读取不可变快照，通过 mutation providers 执行写入；写入后重新载入 Repository，避免页面持有过期数据。
 

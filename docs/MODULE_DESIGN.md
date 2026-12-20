@@ -42,8 +42,8 @@ Node 的 `sync.mjs` 绑定身份、限流和处理 SSE 的生命周期。`ai-cha
 
 ## `core/sync`、`features/sync` 与 `server`
 
-- `FinanceSyncGate` 处理登录、注册、本地模式入口、后台修订检查、PWA 更新提示及同步恢复界面。
-- `LedgerSyncSession` 串行化本机修改并更新待上传队列。浏览器适配层保存队列并用比较后替换处理同源标签页竞争。
+- `FinanceSyncGate` 处理登录、注册、本地模式入口、断网自动回落至已缓存同步账本（仅限网络错误/`5xx`，`401` 仍要求重新登录）、后台修订检查、PWA 更新提示及同步恢复界面；`LedgerSyncFrame` 在离线启动时展示顶部非阻塞「离线模式 / 立即重连」横幅并持续探测恢复。
+- `LedgerSyncSession` 串行化本机修改并更新待上传队列 `ledger-outbox`；Web 38 起同时经 `lib/src/core/sync/ledger_cache.dart` 与 `web/pwa_bootstrap.js`（`FinanceCompassLedgerCache`）维护 IndexedDB `ledger-cache` 快照，在线拉取/确认上传/重登录后更新，退出登录时清除。浏览器适配层保存队列并用比较后替换处理同源标签页竞争。
 - `server/sync.mjs` 提供同源 API 和会话校验。`server/snapshot.mjs` 验证快照结构和引用。`server/store.mjs` 在 SQLite 内维护账号、账本修订和操作去重。`server/reminder-events.mjs` 与 `server/push.mjs` 负责推导和发送 Web Push。
 
 ## 主题体系与多外观扩展

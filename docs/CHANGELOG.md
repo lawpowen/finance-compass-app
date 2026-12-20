@@ -1,5 +1,12 @@
 # 变更记录
 
+## Web 38（2026-12-20）
+
+Homelab 已部署前端提交 `4b1df30`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync38`，主程序 SHA-256 `e73adceb4b1fb1831c1c6b6460abb9c0a42f2daf5cbdf1882e4385501c85151f`；原同步容器 `4a2fe9092489`、`agy_hydrogen` 与原账本卷保持运行）。
+
+- **已登录同步账本离线缓存与无缝续用**：在浏览器 IndexedDB（`finance-compass-sync` v2）新增 `ledger-cache` 对象仓库，登录及每次同步拉取/确认上传后自动缓存当前账号的最新账本快照（退出登录时自动清除）。
+- **断网自动进入同一份账本**：只要未主动退出登录，启动遇到网络故障/服务不可达（`status == null` 或 `>= 500`）时不再退回空白离线库或登录页，而是直接载入本机缓存并叠加 `ledger-outbox` 中未上传的改动；顶部显示「离线模式 · 已加载本机缓存账本，联网后自动同步」与「立即重连」按钮，恢复网络后自动上传离线改动并同步更新缓存。`HTTP 401`（会话过期）仍严格要求重新登录；登录页品牌图标补齐 `errorBuilder` 回退避免离线冷启动异常；PWA 缓存升级至 `sync38`。
+
 ## Web 37（2026-12-09）
 
 Homelab 已部署提交 `4484ff5`（同步更新 `web`、`sync` 与宿主机 `agy-bridge`，`finance-compass-shell-consent-v0.10.1-sync37`，主程序 SHA-256 `27366b92bf4ff18e2a175d5510d295f86bcbdcef0550f292caac724d990e2880`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。

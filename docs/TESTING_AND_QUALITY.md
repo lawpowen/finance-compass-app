@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 已登录账本离线缓存与无缝续用（Web 38）
+
+2026-12-20，Web 38 提交 `4b1df30` 在 Homelab 上线（仅重建 `web` 容器，原同步容器 `4a2fe9092489`、`finance-compass-agy@lawpowen.service` 与账本卷保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0，仅 61 项既有 info）；Flutter 全仓测试 560 项通过、2 项条件跳过、0 失败（含新增 `test/ledger_cache_test.dart` 及 `ledger_sync_test.dart`/`ledger_outbox_test.dart`/`ledger_metadata_test.dart` 复测 26/26）；Node 全仓测试 130 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web38-20261220T145306Z.sqlite3`（`PRAGMA integrity_check = ok`，备份前 `ledger`: `id=1 rev=355, id=2 rev=160, id=3 rev=0`, `operations=515`）。切换后 `finance-compass-sync-1` ID 保持 `4a2fe9092489` 且为 `healthy`，`finance-compass-agy@lawpowen.service` 为 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200；本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync38`，公网 `pwa_bootstrap.js` 含 `FinanceCompassLedgerCache`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `e73adceb4b1fb1831c1c6b6460abb9c0a42f2daf5cbdf1882e4385501c85151f`。线上 SQLite 完整性为 `ok` 且修订连续（`id=1 rev=355, id=2 rev=160, id=3 rev=0`, `operations=515`）。
+
+`test/ledger_cache_test.dart` 覆盖 `MemoryLedgerCacheStore` 序列化隔离/空快照/清理、`LedgerSyncSession` 在 `refresh()` 写入缓存并在 `logout()` 清除缓存与重置 `offlineStartup`、启动断网时 `FinanceSyncGate` 自动打开缓存账本并叠加 `ledger-outbox`、点击「立即重连」恢复在线并刷新缓存，以及 `HTTP 401` 仍停留登录页不泄露缓存。
+
 ## AI 后台可续接任务与单次流式工具路由提速（Web 37）
 
 2026-12-09，Web 37 提交 `4484ff5` 在 Homelab 上线（使用 `compose.yml` + `compose.agy.yml` 同步更新 `web`、`sync` 与宿主机 `agy-bridge`，原账本卷保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0），全仓测试 552 项通过、2 项条件跳过、0 失败；Node 全仓测试 130 项通过、1 项 Linux 文件权限条件跳过、0 失败。
