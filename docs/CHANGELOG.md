@@ -1,5 +1,10 @@
 # 变更记录
 
+## Web 39（2026-12-24）
+
+- **新增 4 套护眼暗色主题（共 7 套可选主题）**：在原有 3 套浅色主题（`黑白极简 monochrome`、`多巴胺 dopamine`、`苹果液态玻璃 liquidGlass`）基础上新增**暗夜极简（`obsidian`）**、**暗夜液态玻璃（`midnightGlass`）**、**暖夜护眼（`warmNight`）**与**暗夜多巴胺（`neonNight`）**，全套配色通过 WCAG-AA ≥ 4.5:1 对比度校验（`obsidian` 保留严格中性灰阶圆环）。
+- **深色玻璃光学与控件适配**：更新 `CompassBackdropLayer` 暗色极光光斑、`CompassCard` / `FinanceDonutPanel` / `CompassStatusBadge` / `CompassPrimaryButton`、`home_screen.dart` 底部悬浮 Dock 晶体镜片与悬浮提示标签、记账口径卡/开关与输入框深色填充，确保夜间低刺激阅读与透光可读性；外观页增加「浅色 / 深色」标签与「暗色 / 深色 / 夜间 / 护眼」搜索直达；PWA 缓存升级至 `sync39`。
+
 ## Web 38（2026-12-20）
 
 Homelab 已部署前端提交 `4b1df30`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync38`，主程序 SHA-256 `e73adceb4b1fb1831c1c6b6460abb9c0a42f2daf5cbdf1882e4385501c85151f`；原同步容器 `4a2fe9092489`、`agy_hydrogen` 与原账本卷保持运行）。

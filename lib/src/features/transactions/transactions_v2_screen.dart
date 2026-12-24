@@ -665,8 +665,8 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
                 break;
             }
           }
-          outflow =
-              debtOutflow + (nonDebtOutflow - creditTopUp).clamp(0.0, double.infinity);
+          outflow = debtOutflow +
+              (nonDebtOutflow - creditTopUp).clamp(0.0, double.infinity);
         } else {
           for (final item in scopedTransactions) {
             final delta = _cashDelta(item, currentRepo, accountsById);
@@ -1239,7 +1239,8 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
               }
             },
             onDelete: (searchContext, ids) async {
-              if (!mounted || !identical(opening.database, repository.database)) {
+              if (!mounted ||
+                  !identical(opening.database, repository.database)) {
                 return false;
               }
               return _confirmAndDelete(searchContext, ids);
@@ -2015,10 +2016,13 @@ class _BasisCard extends StatelessWidget {
             ? palette.income
             : palette.textPrimary);
     final glass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(14);
     final card = Material(
       color: glass
-          ? Colors.white.withValues(alpha: selected ? .74 : .40)
+          ? (isDark
+              ? palette.surfaceAlt.withValues(alpha: selected ? .82 : .50)
+              : Colors.white.withValues(alpha: selected ? .74 : .40))
           : (selected ? palette.resolvedCardSurface : palette.surfaceAlt),
       elevation: selected && palette.monochrome ? 1.5 : 0,
       shadowColor: palette.cardShadowColor,
@@ -2029,7 +2033,9 @@ class _BasisCard extends StatelessWidget {
               ? (palette.monochrome
                   ? palette.seed
                   : palette.seed.withValues(alpha: glass ? .55 : .8))
-              : (glass ? Colors.white.withValues(alpha: .7) : palette.border),
+              : (glass
+                  ? Colors.white.withValues(alpha: isDark ? .20 : .7)
+                  : palette.border),
           width: selected && palette.monochrome ? 1.4 : 1.0,
         ),
       ),
@@ -2168,14 +2174,21 @@ class _StatusSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
     final glass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final track = Container(
       height: 34,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: glass ? Colors.white.withValues(alpha: .46) : palette.surfaceAlt,
+        color: glass
+            ? (isDark
+                ? palette.surface.withValues(alpha: .74)
+                : Colors.white.withValues(alpha: .46))
+            : palette.surfaceAlt,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: glass ? Colors.white.withValues(alpha: .78) : palette.border,
+          color: glass
+              ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+              : palette.border,
         ),
       ),
       child: Row(
@@ -2221,6 +2234,7 @@ class _StatusButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
     final glassLens = selected && palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(15),
@@ -2232,15 +2246,20 @@ class _StatusButton extends StatelessWidget {
               : (selected
                   ? palette.seed.withValues(alpha: .18)
                   : Colors.transparent),
-          // Liquid Glass: raised white-ice lens like the dock's active pill.
+          // Liquid Glass: raised crystal lens like the dock's active pill.
           gradient: glassLens
               ? LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: .96),
-                    const Color(0xFFDDF0FF).withValues(alpha: .86),
-                  ],
+                  colors: isDark
+                      ? [
+                          palette.selectedSurface ?? palette.surfaceAlt,
+                          palette.surfaceAlt.withValues(alpha: .88),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: .96),
+                          const Color(0xFFDDF0FF).withValues(alpha: .86),
+                        ],
                 )
               : null,
           borderRadius: BorderRadius.circular(15),
@@ -2439,7 +2458,8 @@ class _TransactionRow extends StatelessWidget {
     final color = switch (sign) {
       0 => palette.textPrimary,
       _ when isExpense || sign < 0 => palette.expense,
-      _ when isIncome || item.type == TransactionType.adjustment => palette.income,
+      _ when isIncome || item.type == TransactionType.adjustment =>
+        palette.income,
       _ => palette.textPrimary,
     };
     final categoryId = item.categoryId;
@@ -2457,7 +2477,8 @@ class _TransactionRow extends StatelessWidget {
         ? mobileAccountLabel
         : '$mobileAccountLabel · $category';
     final amount = Text(
-      compassMoney(signedAmount, currency: item.currency, showPositiveSign: showsDirectionalSign),
+      compassMoney(signedAmount,
+          currency: item.currency, showPositiveSign: showsDirectionalSign),
       style: TextStyle(
         color: color,
         fontSize: desktop ? 14 : 13.5,

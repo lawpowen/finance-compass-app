@@ -1105,8 +1105,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
               targetGroup == ReportGroup.cash) {
             final incoming = transferIncomingAmountInBase(transaction);
             if (incoming >= 0) {
-              monthCreditTopUps[key] =
-                  (monthCreditTopUps[key] ?? 0) + incoming;
+              monthCreditTopUps[key] = (monthCreditTopUps[key] ?? 0) + incoming;
             } else {
               monthNonDebtOutflows[key] =
                   (monthNonDebtOutflows[key] ?? 0) + (-incoming);
@@ -2875,8 +2874,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   };
 
   late final Map<String, ReportGroup> _accountReportGroups = {
-    for (final account in _accounts)
-      account.id: account.effectiveReportGroup,
+    for (final account in _accounts) account.id: account.effectiveReportGroup,
   };
 
   double _actualCashFlowDelta(FinanceTransaction transaction) {

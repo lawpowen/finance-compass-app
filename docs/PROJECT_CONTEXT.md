@@ -1,31 +1,21 @@
 # Finance Compass 项目上下文
 
-## 目标与边界
+Finance Compass 是本地优先的个人财务管理应用。Flutter 客户端管理账户、交易、类别、预算、资产快照和目标，并提供报表与导入导出。原生端和静态 Web 使用本地账本。Homelab 同步 Web 允许同一账号在多个浏览器记账，用户也可选择独立的浏览器本地模式。
 
-Finance Compass 是个人财务管理产品。正式项目由 Flutter App 和 FastAPI Gateway 构成；`tooling/finance-compass-dev-kit` 只是辅助工具。
+## 当前组件
 
-- App：离线优先，负责账户、交易、分类、预算、目标、汇率、导入导出和仪表盘。
-- Gateway：只接收客户端准备好的汇总数据，用于只读 AI 分析。
-- AI 不得直接新增、删除或修改财务记录。
+| 组件 | 职责 |
+| --- | --- |
+| Flutter、Riverpod、Drift 和 SQLite | 跨平台界面、状态、领域计算及账本读写。 |
+| Caddy 和 Node.js 同步服务 | 同源应用交付、用户名密码会话、按账号隔离的 SQLite 快照、修订检查与 Web Push。 |
+| 可选 AI 网关与外部分享 | 分析客户端准备的摘要。AI 分析调用不写财务记录。 |
 
-## 技术
+## 阅读顺序
 
-- Flutter / Dart / Riverpod / Drift(SQLite) / GoRouter / fl_chart。
-- Gateway：Python / FastAPI / httpx / Uvicorn。
-- 业务必须区分 `planned` 与 `actual/settled`。
-- 跨币种显示和汇总必须通过汇率转换，不得在业务逻辑中硬编码货币符号。
+1. [系统架构](ARCHITECTURE.md)说明运行模式和代码分层。
+2. [模块设计](MODULE_DESIGN.md)说明各功能入口及职责。
+3. [数据设计](DATA_DESIGN.md)说明余额入账、日期截止、快照及迁移。
+4. [账号同步与部署](SYNC_HOSTING.md)说明队列、冲突和 Homelab 运维。
+5. [测试与质量](TESTING_AND_QUALITY.md)记录验证范围。版本演进见[变更记录](CHANGELOG.md)。
 
-## 最近验证状态
-
-- build `0.8.0+40`。
-- 107 项测试通过，2 项跳过。
-- 修复模板创建对话框生命周期问题：对话框退出时不再由外部 `TextEditingController` 触发已销毁对象错误。
-- 最新 APK 已交付。
-
-以上是 2026-07-27 聊天中的验证结果；当前工作树仍有大量用户代码修改，迁移不应覆盖或混入。
-
-## 远端状态
-
-- App 远端目录：`/srv/hdd/projects/finance-compass-app`。
-- Gateway 远端目录：`/srv/hdd/projects/finance-compass-gateway`。
-- App 的 Git remote URL 棵测到嵌入式凭据；Gateway 工作树不干净。本次远端同步阻塞。
+2026 年 7 月的模板修复、网关工作树和远端记录属于[历史交接](HANDOFF.md)。

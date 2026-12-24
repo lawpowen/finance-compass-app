@@ -1,4 +1,6 @@
-# Finance Compass 需求与设计文档
+# Finance Compass 需求与设计文档（历史基线）
+
+本文保留 2026 年 6 月的产品方案和版本记录。现行实现见[系统需求](docs/SYSTEM_REQUIREMENTS.md)、[系统架构](docs/ARCHITECTURE.md)、[模块设计](docs/MODULE_DESIGN.md)、[数据设计](docs/DATA_DESIGN.md)与[账号同步](docs/SYNC_HOSTING.md)。余额计算与保存以[现行余额规则](docs/DATA_DESIGN.md#账户余额的计算与保存)为准。
 
 本文档记录 `Finance Compass` 当前版本的产品需求、业务规则、数据设计和技术实现。它以个人真实记账和资产监控为核心目标，而不是只做简单流水记录。
 
@@ -498,7 +500,7 @@ puro flutter build windows
 - 账户页面：添加账户折叠/展开功能，支持点击切换显示状态
 - 账户页面：折叠状态持久化保存，下次打开页面时保持上次的折叠/展开状态
 
-## 8. 后续优化路线
+## 8. 历史优化路线
 
 P0：
 

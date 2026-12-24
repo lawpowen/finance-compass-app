@@ -267,13 +267,11 @@ class AiChatClient {
     final abort = request.abort;
     _active.add(abort);
     try {
-      await request
-          .send(
-            'POST',
-            _baseUri.resolve('/api/sync/v1/ai/jobs/$jobId/cancel'),
-            {'X-Finance-Account': accountId},
-          )
-          .timeout(_statusTimeout);
+      await request.send(
+        'POST',
+        _baseUri.resolve('/api/sync/v1/ai/jobs/$jobId/cancel'),
+        {'X-Finance-Account': accountId},
+      ).timeout(_statusTimeout);
     } catch (_) {
       // Best-effort cancellation on stop/clear/logout.
     } finally {
@@ -287,13 +285,11 @@ class AiChatClient {
     final abort = request.abort;
     _active.add(abort);
     try {
-      final response = await request
-          .send(
-            'GET',
-            _baseUri.resolve('/api/sync/v1/ai/jobs/latest'),
-            {'Accept': 'application/json', 'X-Finance-Account': accountId},
-          )
-          .timeout(_statusTimeout);
+      final response = await request.send(
+        'GET',
+        _baseUri.resolve('/api/sync/v1/ai/jobs/latest'),
+        {'Accept': 'application/json', 'X-Finance-Account': accountId},
+      ).timeout(_statusTimeout);
       _checkResponse(response, 'application/json');
       final bytes = <int>[];
       await for (final chunk in response.body.timeout(_statusTimeout)) {

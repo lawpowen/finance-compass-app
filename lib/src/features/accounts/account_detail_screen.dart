@@ -226,7 +226,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                 compassMoney(balance, currency: account.currency),
                 key: const Key('account-detail-balance'),
                 style: TextStyle(
-                  color: moneyDisplayParts(balance).sign < 0 ? palette.expense : palette.textPrimary,
+                  color: moneyDisplayParts(balance).sign < 0
+                      ? palette.expense
+                      : palette.textPrimary,
                   fontSize: 32,
                   fontWeight: FontWeight.w700,
                   fontFeatures: compassTabularFigures,

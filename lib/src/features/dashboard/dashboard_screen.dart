@@ -456,8 +456,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     Text(
-                      formatMoney(isExpense ? -transaction.amount : transaction.amount,
-                          currency: transaction.currency, showPositiveSign: true),
+                      formatMoney(
+                          isExpense ? -transaction.amount : transaction.amount,
+                          currency: transaction.currency,
+                          showPositiveSign: true),
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: isExpense
@@ -522,7 +524,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             ),
                             Text(
-                              formatMoney(-transaction.amount, currency: transaction.currency),
+                              formatMoney(-transaction.amount,
+                                  currency: transaction.currency),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFFB91C1C),

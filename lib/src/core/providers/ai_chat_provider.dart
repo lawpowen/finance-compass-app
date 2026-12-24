@@ -68,8 +68,8 @@ class AiChatState {
 }
 
 final aiChatClientFactoryProvider = Provider<AiChatClient Function(Uri)>(
-  (ref) => (origin) =>
-      AiChatClient(baseUri: origin, supportsBackgroundJobs: true),
+  (ref) =>
+      (origin) => AiChatClient(baseUri: origin, supportsBackgroundJobs: true),
 );
 
 // Keep history across navigation, scoped to this particular hosted login.

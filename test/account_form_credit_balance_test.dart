@@ -281,7 +281,8 @@ void main() {
     await tester.tap(find.text('打开编辑'));
     await tester.pumpAndSettle();
 
-    final toggle = find.byKey(const Key('credit-card-exclude-cash-funding-switch'));
+    final toggle =
+        find.byKey(const Key('credit-card-exclude-cash-funding-switch'));
     await tester.scrollUntilVisible(
       toggle,
       200,
@@ -309,7 +310,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('credit-card-deferred-funding-pill')), findsOneWidget);
+    expect(find.byKey(const Key('credit-card-deferred-funding-pill')),
+        findsOneWidget);
     expect(find.text('转卡结算'), findsOneWidget);
   });
 }

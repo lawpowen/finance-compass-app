@@ -8,7 +8,8 @@ import '../../core/platform/web_renderer_stub.dart'
     if (dart.library.js_interop) '../../core/platform/web_renderer_web.dart';
 import '../../core/theme/finance_colors.dart';
 import '../../core/theme/finance_theme.dart';
-import '../../core/utils/currency_formatter.dart' show activeBaseCurrencyCode, moneyDisplayParts;
+import '../../core/utils/currency_formatter.dart'
+    show activeBaseCurrencyCode, moneyDisplayParts;
 
 /// Allows tests to simulate CanvasKit's software fallback.
 @visibleForTesting
@@ -54,7 +55,11 @@ String compassMoney(
   bool showPositiveSign = false,
 }) {
   final display = moneyDisplayParts(value, decimals: decimals);
-  final sign = display.sign < 0 ? '-' : showPositiveSign && display.sign > 0 ? '+' : '';
+  final sign = display.sign < 0
+      ? '-'
+      : showPositiveSign && display.sign > 0
+          ? '+'
+          : '';
   final parts = display.magnitude.split('.');
   final grouped = parts.first.replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'),
@@ -97,12 +102,13 @@ class CompassBackdropLayer extends StatelessWidget {
         child: child ?? const SizedBox.expand(),
       );
     }
+    final isDark = palette.background.computeLuminance() < .2;
     // The ambient blooms are static: isolate the scrolling page content in its
     // own layer so content repaints never re-rasterize the aurora picture.
     return DecoratedBox(
       decoration: decoration,
       child: CustomPaint(
-        painter: const _LiquidGlassAmbientPainter(),
+        painter: _LiquidGlassAmbientPainter(isDark: isDark),
         isComplex: true,
         child: child == null
             ? const SizedBox.expand()
@@ -113,11 +119,13 @@ class CompassBackdropLayer extends StatelessWidget {
 }
 
 class _LiquidGlassAmbientPainter extends CustomPainter {
-  const _LiquidGlassAmbientPainter();
+  const _LiquidGlassAmbientPainter({this.isDark = false});
+
+  final bool isDark;
 
   /// Azure, iris, aqua, ice and a soft pearl key light. Positions/radii are
   /// fractions of the viewport so the composition holds from 320px to desktop.
-  static const _blooms = <({double dx, double dy, double r, Color color})>[
+  static const _lightBlooms = <({double dx, double dy, double r, Color color})>[
     (dx: .10, dy: .06, r: .58, color: Color(0x7A5EC0FF)),
     (dx: .92, dy: .15, r: .50, color: Color(0x669FA8FF)),
     (dx: .18, dy: .56, r: .50, color: Color(0x5E4CD4DE)),
@@ -125,11 +133,19 @@ class _LiquidGlassAmbientPainter extends CustomPainter {
     (dx: .58, dy: .32, r: .30, color: Color(0x5CFFFFFF)),
   ];
 
+  static const _darkBlooms = <({double dx, double dy, double r, Color color})>[
+    (dx: .10, dy: .06, r: .58, color: Color(0x442A7AD9)),
+    (dx: .92, dy: .15, r: .50, color: Color(0x3A5548C9)),
+    (dx: .18, dy: .56, r: .50, color: Color(0x381B94A6)),
+    (dx: .86, dy: .86, r: .56, color: Color(0x2E3B82F6)),
+    (dx: .58, dy: .32, r: .30, color: Color(0x1CA8D8FF)),
+  ];
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final extent = math.max(size.width, size.height);
-    for (final bloom in _blooms) {
+    for (final bloom in (isDark ? _darkBlooms : _lightBlooms)) {
       final center = Offset(size.width * bloom.dx, size.height * bloom.dy);
       final radius = extent * bloom.r;
       final rect = Rect.fromCircle(center: center, radius: radius);
@@ -154,7 +170,8 @@ class _LiquidGlassAmbientPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LiquidGlassAmbientPainter oldDelegate) => false;
+  bool shouldRepaint(_LiquidGlassAmbientPainter oldDelegate) =>
+      isDark != oldDelegate.isDark;
 }
 
 class CompassBackground extends StatelessWidget {
@@ -397,6 +414,7 @@ class CompassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final borderRadius = BorderRadius.circular(radius);
     final cpuSoftware = compassIsCpuSoftwareWeb;
     final isLiquidGlass = palette.glassHighlightColor != null;
@@ -435,24 +453,36 @@ class CompassCard extends StatelessWidget {
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: cpuSoftware
-                    ? [
-                        Colors.white.withValues(alpha: .84),
-                        palette.resolvedCardSurface.withValues(alpha: .78),
-                        const Color(0xFFEAF5FF).withValues(alpha: .82),
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: .68),
-                        palette.resolvedCardSurface,
-                        const Color(0xFFEAF5FF).withValues(alpha: .56),
-                      ],
+                colors: isDark
+                    ? (cpuSoftware
+                        ? [
+                            palette.surfaceAlt.withValues(alpha: .92),
+                            palette.surface.withValues(alpha: .88),
+                            palette.cardTint.withValues(alpha: .90),
+                          ]
+                        : [
+                            palette.surfaceAlt.withValues(alpha: .74),
+                            palette.resolvedCardSurface,
+                            palette.cardTint.withValues(alpha: .66),
+                          ])
+                    : (cpuSoftware
+                        ? [
+                            Colors.white.withValues(alpha: .84),
+                            palette.resolvedCardSurface.withValues(alpha: .78),
+                            const Color(0xFFEAF5FF).withValues(alpha: .82),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: .68),
+                            palette.resolvedCardSurface,
+                            const Color(0xFFEAF5FF).withValues(alpha: .56),
+                          ]),
               )
             : null,
         borderRadius: borderRadius,
         border: Border.all(
           color: borderColor ??
               (isLiquidGlass
-                  ? Colors.white.withValues(alpha: .62)
+                  ? Colors.white.withValues(alpha: isDark ? .18 : .62)
                   : palette.border),
           width: isLiquidGlass || palette.monochrome ? 1.0 : .8,
         ),
@@ -676,7 +706,12 @@ class CompassActionBubble extends StatelessWidget {
       shape: glass
           ? CircleBorder(
               side: BorderSide(
-                color: borderColor ?? Colors.white.withValues(alpha: .7),
+                color: borderColor ??
+                    Colors.white.withValues(
+                      alpha: Theme.of(context).brightness == Brightness.dark
+                          ? .26
+                          : .7,
+                    ),
               ),
             )
           : borderColor == null
@@ -881,6 +916,8 @@ class CompassPrimaryButton extends StatelessWidget {
         ),
       ],
     );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final darkForeground = financeForegroundOn(resolvedColor) == Colors.black;
     final glossy =
         !outlined && palette.glassHighlightColor != null && onPressed != null;
     final radius = BorderRadius.circular(glossy ? 16 : 12);
@@ -921,13 +958,21 @@ class CompassPrimaryButton extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    color == null
-                        ? const Color(0xFF1E8AE8)
-                        : Color.lerp(resolvedColor, Colors.white, .16)!,
-                    resolvedColor,
-                    Color.lerp(resolvedColor, const Color(0xFF06396E), .3)!,
-                  ],
+                  colors: isDark || darkForeground
+                      ? [
+                          Color.lerp(resolvedColor, Colors.white, .22)!,
+                          resolvedColor,
+                          Color.lerp(
+                              resolvedColor, const Color(0xFF1E78D4), .20)!,
+                        ]
+                      : [
+                          color == null
+                              ? const Color(0xFF1E8AE8)
+                              : Color.lerp(resolvedColor, Colors.white, .16)!,
+                          resolvedColor,
+                          Color.lerp(
+                              resolvedColor, const Color(0xFF06396E), .3)!,
+                        ],
                   stops: const [0.0, 0.42, 1.0],
                 ),
                 boxShadow: compassIsCpuSoftwareWeb
@@ -969,10 +1014,11 @@ class CompassStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = inverted ? financeForegroundOn(color) : color;
-    // Liquid Glass: frosted pearl capsule with a faint tint and specular lip.
-    final frosted =
-        !inverted && financePaletteOf(context).glassHighlightColor != null;
+    final palette = financePaletteOf(context);
+    // Liquid Glass: frosted capsule with a faint tint and specular lip.
+    final frosted = !inverted && palette.glassHighlightColor != null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -982,16 +1028,27 @@ class CompassStatusBadge extends StatelessWidget {
             ? LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  Color.alphaBlend(
-                    color.withValues(alpha: .07),
-                    Colors.white.withValues(alpha: .82),
-                  ),
-                  Color.alphaBlend(
-                    color.withValues(alpha: .13),
-                    Colors.white.withValues(alpha: .58),
-                  ),
-                ],
+                colors: isDark
+                    ? [
+                        Color.alphaBlend(
+                          color.withValues(alpha: .14),
+                          palette.surfaceAlt.withValues(alpha: .88),
+                        ),
+                        Color.alphaBlend(
+                          color.withValues(alpha: .18),
+                          palette.surface.withValues(alpha: .78),
+                        ),
+                      ]
+                    : [
+                        Color.alphaBlend(
+                          color.withValues(alpha: .07),
+                          Colors.white.withValues(alpha: .82),
+                        ),
+                        Color.alphaBlend(
+                          color.withValues(alpha: .13),
+                          Colors.white.withValues(alpha: .58),
+                        ),
+                      ],
               )
             : null,
         borderRadius: BorderRadius.circular(999),
@@ -1001,7 +1058,7 @@ class CompassStatusBadge extends StatelessWidget {
                 color: frosted
                     ? Color.alphaBlend(
                         color.withValues(alpha: .18),
-                        Colors.white.withValues(alpha: .86),
+                        Colors.white.withValues(alpha: isDark ? .20 : .86),
                       )
                     : color.withValues(alpha: .28),
                 width: .7,

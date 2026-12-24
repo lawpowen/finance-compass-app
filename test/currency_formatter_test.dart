@@ -9,9 +9,12 @@ import 'package:finance_app/src/features/shared/compass_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('amounts that round to zero have no minus sign at the selected precision', () {
+  test(
+      'amounts that round to zero have no minus sign at the selected precision',
+      () {
     setCompassMoneyStyle(useCurrencyCode: true, useEuropeanSeparators: false);
-    addTearDown(() => setCompassMoneyStyle(useCurrencyCode: true, useEuropeanSeparators: false));
+    addTearDown(() => setCompassMoneyStyle(
+        useCurrencyCode: true, useEuropeanSeparators: false));
     for (final zero in [-0.0, 0.3 - (0.1 + 0.2), -0.0049]) {
       expect(formatMoney(zero, currency: 'MYR'), 'RM 0.00');
       expect(compassMoney(zero, currency: 'MYR'), 'MYR 0.00');
@@ -20,8 +23,10 @@ void main() {
     expect(formatMoney(-0.005, currency: 'MYR'), '-RM 0.01');
     expect((-0.004).toMoneyDecimal(), '0.00');
     expect((-0.005).toMoneyDecimal(), '-0.01');
-    expect(compassMoney(0.004, currency: 'MYR', showPositiveSign: true), 'MYR 0.00');
-    expect(compassMoney(0.005, currency: 'MYR', showPositiveSign: true), '+ MYR 0.01');
+    expect(compassMoney(0.004, currency: 'MYR', showPositiveSign: true),
+        'MYR 0.00');
+    expect(compassMoney(0.005, currency: 'MYR', showPositiveSign: true),
+        '+ MYR 0.01');
     expect(compassMoney(-0.006, currency: 'MYR'), '- MYR 0.01');
     expect(compassMoney(-0.49, decimals: 0, showCurrency: false), '0');
     expect(compassMoney(-0.5, decimals: 0, showCurrency: false), '-1');

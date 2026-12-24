@@ -141,8 +141,7 @@ void main() {
     expect(find.byType(AiMarkdownView), findsOneWidget);
     expect(
         find.descendant(
-            of: find.byType(SelectionArea),
-            matching: find.text('本期账单为 80。')),
+            of: find.byType(SelectionArea), matching: find.text('本期账单为 80。')),
         findsOneWidget);
     expect(find.byTooltip('复制回复'), findsOneWidget);
     await tester.tap(find.text('停止生成'));

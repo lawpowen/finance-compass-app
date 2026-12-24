@@ -43,6 +43,7 @@ migrate_working_dir/
 /analysis/
 /artifacts/
 /server/node_modules/
+/.codegraph/
 
 # Symbolication related
 app.*.symbols

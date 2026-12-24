@@ -1,4 +1,5 @@
 .git
+.codegraph
 .dart_tool
 build
 artifacts

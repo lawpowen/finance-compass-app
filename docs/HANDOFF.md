@@ -1,4 +1,6 @@
-# Finance Compass Hand off
+# Finance Compass 历史交接
+
+本页记录 2026-07-27 和 2026-07-28 的开发交接。现行架构、验证及部署入口见[项目上下文](PROJECT_CONTEXT.md)和[账号同步](SYNC_HOSTING.md)。下文的版本、分支、远端与阻塞描述仅适用于当时。
 
 ## 最近完成
 

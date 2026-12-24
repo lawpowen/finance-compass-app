@@ -2,7 +2,7 @@
 
 应用版本为 `0.10.1+45`。GitHub 的 [`v0.10.1`](https://github.com/lawpowen/finance-compass-app/releases/tag/v0.10.1) 于 2026-09-29 公开发布，详见[发布 QA](docs/public-release-qa-v0.10.1-2026-09-29.md)。当前源码的同步 Web 版本为 Web 28，详见[变更记录](docs/CHANGELOG.md)。
 
-完整中文需求与设计文档请看：[finance-app-design.md](finance-app-design.md)。
+现行架构、模块和数据设计见[工程文档索引](docs/README.md)。早期产品方案见[历史设计文档](finance-app-design.md)。
 
 `Finance Compass` is a Flutter-based personal finance app focused on:
 
@@ -149,7 +149,7 @@ Key behavior:
 - planned transactions are shown in planning views but do not change account balances
 - the transaction page defaults to actual records; switching to `包含预计` keeps actual records visible and adds planned records to the list, income, expense, and net cash-flow totals
 - the middle transaction-basis card becomes the unfiltered funding-need total for current and future months: known cash outflow plus uncovered credit-card and loan payments due in that month, without a second standalone card or duplicate repayment counting
-- recurring rules generate 1-12 selected months while preserving the rule's actual or planned status for every month
+- recurring rules can generate 1–12 months of planned entries. Ordinary batch entry keeps the selected transaction status.
 
 ### Budgets
 
@@ -166,7 +166,7 @@ Key behavior:
 - budgets are stored as reusable rules by category and effective month
 - rollover supports both positive carry and negative carry
 - overspending in one month can reduce the next month when rollover is enabled
-- budget screens show actual spending, planned spending, and remaining pool balance separately
+- desktop budgets show actual spending, planned spending and rollover. The mobile category list shows allocation share and remaining balance. Category details show the full breakdown.
 
 ### Reports
 
@@ -372,8 +372,10 @@ Stores app-level metadata such as:
 
 ### Ledger Traceability
 
-- Account balances can be traced from the current account balance or the latest eligible asset snapshot.
-- The trace shows the cutoff date, source amount, future transactions reversed for that cutoff, and the final traced balance.
+The app stores opening and materialized balances in the account currency. Transaction writes apply or reverse their effects on the materialized balance. Date-based views and ledger reconciliation follow the [balance rules](docs/DATA_DESIGN.md#账户余额的计算与保存).
+
+- The trace starts from the stored balance for an account without snapshots. It uses the latest eligible snapshot when available and the opening balance for dates before the first snapshot.
+- The trace shows the cutoff date, starting amount, applied or reversed entries, and the balance at the cutoff.
 - Reconciliation markers are stored per account so the user can see which month has already been checked against real-world statements.
 
 ### Budget Rollover
@@ -412,8 +414,8 @@ Stores app-level metadata such as:
 - Flat-rate loans calculate interest from the original principal for the full term.
 - A mid-contract opening balance does not create historical payment transactions. Its future flat-rate rows keep the original contract's monthly interest basis and continue from the reported outstanding principal.
 - The first tracked payment is scheduled in the month after the tracking start date. Payment days 29–31 are clamped to the last day of shorter months.
-- The schedule is derived from account terms. After creating a loan, the app asks whether to generate every remaining installment as a planned principal transfer plus a planned interest expense; the same action remains available on the loan detail page.
-- Recording an actual installment replaces its matching planned pair. Only the principal transfer reduces the loan balance, while principal plus interest leaves the selected repayment account.
+- The schedule is derived from account terms. After creating a loan, the app can generate each remaining installment as one planned transfer. The source amount is the full installment and the destination amount is principal. The loan detail page offers the same action.
+- Recording an actual installment removes matching planned entries. The source pays principal plus interest and the loan balance changes by the principal.
 
 ### Investment and Retirement Calculations
 

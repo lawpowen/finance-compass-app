@@ -43,8 +43,12 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
   FinanceRepository get _repository =>
       ref.read(financeRepositoryProvider).valueOrNull ?? widget.repository;
 
-  Account? _findAccount(FinanceRepository ledger) => identical(ledger.database, widget.repository.database)
-      ? ledger.accounts.where((a) => a.id == widget.account.id && a.accountType == AccountType.loan).firstOrNull
+  Account? _findAccount(FinanceRepository ledger) => identical(
+          ledger.database, widget.repository.database)
+      ? ledger.accounts
+          .where((a) =>
+              a.id == widget.account.id && a.accountType == AccountType.loan)
+          .firstOrNull
       : null;
 
   @override
@@ -57,7 +61,7 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
       if (!mounted) return;
       if (_historicalCutoff != null) return;
       final account = _findAccount(_repository);
-    if (account == null) return;
+      if (account == null) return;
       final schedule = _tryScheduleFor(account);
       if (schedule == null || !account.isActive) return;
       await _upgradeLegacyPlannedTransactions(account);
@@ -69,7 +73,8 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ledger = ref.watch(financeRepositoryProvider).valueOrNull ?? widget.repository;
+    final ledger =
+        ref.watch(financeRepositoryProvider).valueOrNull ?? widget.repository;
     final account = _findAccount(ledger);
     if (account == null) return const UnavailableAccountPage();
     final isHistorical = _historicalCutoff != null;
@@ -150,7 +155,8 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
         ? residuals
         : {
             for (final item in schedule.installments)
-              item.number: installmentAvailableToRecord(item, allocations, booked),
+              item.number:
+                  installmentAvailableToRecord(item, allocations, booked),
           };
     final awaitingPosting =
         unpaid.where((item) => available[item.number]!.payment == 0).length;
@@ -173,9 +179,8 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
     final nextDue = schedule.installments
         .where((item) => residuals[item.number]!.payment > 0)
         .firstOrNull;
-    final nextInstallment = isHistorical || nextDue == null
-        ? null
-        : available[nextDue.number];
+    final nextInstallment =
+        isHistorical || nextDue == null ? null : available[nextDue.number];
     final balance = _repository.accountBalanceAt(account.id, cutoffDate);
     final outstanding = (-balance).clamp(0.0, double.infinity).toDouble();
 
@@ -445,7 +450,8 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
   }
 
   Future<void> _editAccount(Account account) async {
-    final live = ref.read(financeRepositoryProvider).valueOrNull ?? widget.repository;
+    final live =
+        ref.read(financeRepositoryProvider).valueOrNull ?? widget.repository;
     final updated = await showDialog<Account>(
       context: context,
       builder: (_) => AccountFormDialog.edit(account, live),
@@ -643,59 +649,60 @@ class _InstallmentRow extends StatelessWidget {
       );
 
   Widget _contractSummary(BuildContext context) => Row(
-          children: [
-            SizedBox(
-              width: 36,
-              child: Text('#${installment.number}'),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${_date(installment.dueDate)} · $statusLabel',
-                    style: TextStyle(
-                      color: isPaid
-                          ? financePaletteOf(context).income
-                          : financePaletteOf(context).textMuted,
-                      fontWeight: isPaid ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                  if (isPartial)
-                    Text(
-                        '待付 ${formatMoney(remaining.payment, currency: currency)}'),
-                  if (pendingCents > 0 && available.payment > 0)
-                    Text('其中待入账 ${formatMoney(pendingCents / 100, currency: currency)}'),
-                  const SizedBox(height: 3),
-                  Text(
-                    '本金 ${formatMoney(installment.principal, currency: currency)} · '
-                    '利息 ${formatMoney(installment.interest, currency: currency)}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontFeatures: compassTabularFigures,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          SizedBox(
+            width: 36,
+            child: Text('#${installment.number}'),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  formatMoney(installment.payment, currency: currency),
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontFeatures: compassTabularFigures,
-                      ),
+                  '${_date(installment.dueDate)} · $statusLabel',
+                  style: TextStyle(
+                    color: isPaid
+                        ? financePaletteOf(context).income
+                        : financePaletteOf(context).textMuted,
+                    fontWeight: isPaid ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
+                if (isPartial)
+                  Text(
+                      '待付 ${formatMoney(remaining.payment, currency: currency)}'),
+                if (pendingCents > 0 && available.payment > 0)
+                  Text(
+                      '其中待入账 ${formatMoney(pendingCents / 100, currency: currency)}'),
+                const SizedBox(height: 3),
                 Text(
-                  '余 ${formatMoney(installment.remainingPrincipal, currency: currency)}',
+                  '本金 ${formatMoney(installment.principal, currency: currency)} · '
+                  '利息 ${formatMoney(installment.interest, currency: currency)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontFeatures: compassTabularFigures,
                       ),
                 ),
               ],
             ),
-          ],
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatMoney(installment.payment, currency: currency),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontFeatures: compassTabularFigures,
+                    ),
+              ),
+              Text(
+                '余 ${formatMoney(installment.remainingPrincipal, currency: currency)}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontFeatures: compassTabularFigures,
+                    ),
+              ),
+            ],
+          ),
+        ],
       );
 }
 
@@ -719,7 +726,11 @@ class _LoanPaymentLine extends StatelessWidget {
     final status = tx.amount.isNegative
         ? (pending ? '冲正待入账' : '已冲正')
         : (pending ? '待入账' : '已还款');
-    final principalLabel = tx.amount.isNegative ? '冲正本金' : pending ? '待入账本金' : '实还本金';
+    final principalLabel = tx.amount.isNegative
+        ? '冲正本金'
+        : pending
+            ? '待入账本金'
+            : '实还本金';
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Column(

@@ -1049,7 +1049,9 @@ class _DashboardKpiStrip extends StatelessWidget {
         value: compassMoney(netWorth, currency: baseCurrency, decimals: 0),
         subtitle:
             '资产 ${compassMoney(totalAssets, currency: baseCurrency, decimals: 0)} · 负债 ${compassMoney(debt, currency: baseCurrency, decimals: 0)}',
-        valueColor: moneyDisplayParts(netWorth, decimals: 0).sign < 0 ? palette.expense : palette.textPrimary,
+        valueColor: moneyDisplayParts(netWorth, decimals: 0).sign < 0
+            ? palette.expense
+            : palette.textPrimary,
         onTap: onOpenAccounts,
       ),
       _DashboardKpiCard(
@@ -1284,7 +1286,9 @@ class _RecentTransactionRow extends StatelessWidget {
     final signed = isExpense ? -transaction.amount : transaction.amount;
     final amountColor = moneyDisplayParts(signed).sign == 0
         ? palette.textPrimary
-        : isExpense ? palette.expense : (isIncome ? palette.income : palette.textPrimary);
+        : isExpense
+            ? palette.expense
+            : (isIncome ? palette.income : palette.textPrimary);
     final categoryName = transaction.categoryId == null
         ? (transaction.type == TransactionType.transfer ? '账户转账' : '调整')
         : repository.categoryName(transaction.categoryId!);
@@ -1342,7 +1346,9 @@ class _RecentTransactionRow extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
                 child: Text(
-                  compassMoney(signed, currency: transaction.currency, showPositiveSign: isIncome),
+                  compassMoney(signed,
+                      currency: transaction.currency,
+                      showPositiveSign: isIncome),
                   style: TextStyle(
                     color: amountColor,
                     fontSize: 13,

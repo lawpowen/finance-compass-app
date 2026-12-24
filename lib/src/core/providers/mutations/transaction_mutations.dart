@@ -227,7 +227,8 @@ class TransactionMutations extends Notifier<void> {
               currency: principal.currency,
               toCurrency: principal.transferInCurrency,
               transactionDate: principal.transactionDate,
-              cardPostingDate: principal.cardPostingDate ?? interest.cardPostingDate,
+              cardPostingDate:
+                  principal.cardPostingDate ?? interest.cardPostingDate,
               recordDate: principal.recordDate,
               status: TransactionStatus.planned,
               loanInstallmentNumber: number,

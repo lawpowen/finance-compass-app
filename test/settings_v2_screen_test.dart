@@ -149,12 +149,26 @@ void main() {
     expect(find.byKey(const Key('theme-option-monochrome')), findsOneWidget);
     expect(find.byKey(const Key('theme-option-dopamine')), findsOneWidget);
     expect(find.byKey(const Key('theme-option-liquidGlass')), findsOneWidget);
+    for (final darkStyle in const [
+      AppThemeStyle.obsidian,
+      AppThemeStyle.midnightGlass,
+      AppThemeStyle.warmNight,
+      AppThemeStyle.neonNight,
+    ]) {
+      final option = find.byKey(Key('theme-option-${darkStyle.name}'));
+      await tester.ensureVisible(option);
+      expect(option, findsOneWidget);
+    }
+    await tester
+        .ensureVisible(find.byKey(const Key('theme-option-monochrome')));
     expect(find.text('墨绿'), findsNothing);
     expect(find.text('沉木'), findsNothing);
     expect(find.text(AppThemeStyle.dopamine.description), findsNothing);
     await tester.tap(find.byTooltip('查看主题预览说明'));
     await tester.pumpAndSettle();
     expect(find.textContaining(AppThemeStyle.dopamine.description),
+        findsOneWidget);
+    expect(find.textContaining(AppThemeStyle.midnightGlass.description),
         findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '知道了'));
     await tester.pumpAndSettle();
@@ -171,22 +185,24 @@ void main() {
 
     await tester.tap(find.text('外观与主题'));
     await tester.pumpAndSettle();
-    await tester.tap(_themeLabel(AppThemeStyle.liquidGlass));
+    final midnightOption = find.byKey(const Key('theme-option-midnightGlass'));
+    await tester.ensureVisible(midnightOption);
+    await tester.tap(_themeLabel(AppThemeStyle.midnightGlass));
     await tester.pumpAndSettle();
-    expect(find.text('效果预览 · 苹果液态玻璃'), findsOneWidget);
+    expect(find.text('效果预览 · 暗夜液态玻璃'), findsOneWidget);
 
     final apply = find.widgetWithText(FilledButton, '应用主题');
     await tester.ensureVisible(apply);
     await tester.tap(apply);
     await tester.pumpAndSettle();
 
-    expect(controller.themeStyle, AppThemeStyle.liquidGlass);
-    expect(find.text('苹果液态玻璃'), findsOneWidget);
+    expect(controller.themeStyle, AppThemeStyle.midnightGlass);
+    expect(find.text('暗夜液态玻璃'), findsOneWidget);
 
     final reloaded = AppSettingsController(database: preferences);
     addTearDown(reloaded.dispose);
     await reloaded.load();
-    expect(reloaded.themeStyle, AppThemeStyle.liquidGlass);
+    expect(reloaded.themeStyle, AppThemeStyle.midnightGlass);
     expect(tester.takeException(), isNull);
   });
 

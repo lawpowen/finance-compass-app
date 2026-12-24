@@ -428,7 +428,8 @@ List<_MdBlock> _parseBlocks(String raw, {int depth = 0}) {
       while (i < lines.length) {
         final current = lines[i];
         final uMatch = _unorderedItemRe.firstMatch(current);
-        final oMatch = uMatch == null ? _orderedItemRe.firstMatch(current) : null;
+        final oMatch =
+            uMatch == null ? _orderedItemRe.firstMatch(current) : null;
         if (uMatch != null) {
           final indent = (uMatch.group(1)!.length ~/ 2).clamp(0, 3);
           items.add(_MdListItem(

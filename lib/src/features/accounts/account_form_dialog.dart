@@ -744,9 +744,8 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
           ? int.parse(paymentDueDayController.text.trim())
           : null,
       loanPrincipal: isLoan ? principal : null,
-      loanAnnualInterestRate: isLoan
-          ? double.parse(loanInterestRateController.text.trim())
-          : null,
+      loanAnnualInterestRate:
+          isLoan ? double.parse(loanInterestRateController.text.trim()) : null,
       loanTermMonths:
           isLoan ? _loanTermMonths(loanTermYearsController.text)! : null,
       loanStartDate: isLoan ? loanStartDate : null,

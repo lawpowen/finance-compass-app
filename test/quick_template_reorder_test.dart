@@ -84,7 +84,9 @@ void main() {
         ['tpl-5', 'tpl-0', 'tpl-1', 'tpl-2', 'tpl-3']);
 
     // Downward drag to the end passes newIndex == length (6) and mid-list (0 -> 3).
-    tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorder!(
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder!(
       0,
       6,
     );
@@ -92,7 +94,9 @@ void main() {
     refreshed = await container.read(financeRepositoryProvider.future);
     expect(refreshed.transactionTemplates.last.id, 'tpl-5');
 
-    tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorder!(
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder!(
       0,
       3,
     );

@@ -141,13 +141,19 @@ Future<void> _openCards(WidgetTester tester, FinanceRepository repository,
 }
 
 void main() {
-  testWidgets('a sub-cent cash balance is neutral while its converted value keeps its own sign', (tester) async {
+  testWidgets(
+      'a sub-cent cash balance is neutral while its converted value keeps its own sign',
+      (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     const bank = Account(
-      id: 'rounding', name: '外币零钱', accountType: AccountType.bankSaving,
-      reportGroup: ReportGroup.cash, currency: 'USD',
-      initialBalance: -0.004, currentBalance: -0.004,
+      id: 'rounding',
+      name: '外币零钱',
+      accountType: AccountType.bankSaving,
+      reportGroup: ReportGroup.cash,
+      currency: 'USD',
+      initialBalance: -0.004,
+      currentBalance: -0.004,
     );
     final repo = FinanceRepository.fromSnapshot(database: db, accounts: [bank]);
     tester.view.physicalSize = const Size(390, 1600);
@@ -164,8 +170,10 @@ void main() {
     final row = _row(bank.name);
     final native = find.descendant(of: row, matching: find.text('USD 0.00'));
     expect(native, findsOneWidget);
-    expect(tester.widget<Text>(native).style?.color, financePaletteOf(tester.element(row)).textPrimary);
-    expect(find.descendant(of: row, matching: find.text('≈ - MYR 0.02')), findsOneWidget);
+    expect(tester.widget<Text>(native).style?.color,
+        financePaletteOf(tester.element(row)).textPrimary);
+    expect(find.descendant(of: row, matching: find.text('≈ - MYR 0.02')),
+        findsOneWidget);
     expect(repo.accounts.single.currentBalance, -0.004);
   });
 

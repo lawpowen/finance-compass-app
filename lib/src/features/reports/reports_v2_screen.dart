@@ -1485,8 +1485,9 @@ String _monthLabel(String monthKey) {
 
 /// Signed amount for changes; a zero change never carries a gain sign.
 String _signedMoney(double value,
-    {required String currency, int decimals = 2}) =>
-    compassMoney(value, currency: currency, decimals: decimals, showPositiveSign: true);
+        {required String currency, int decimals = 2}) =>
+    compassMoney(value,
+        currency: currency, decimals: decimals, showPositiveSign: true);
 
 Color _signColor(BuildContext context, double value, {int decimals = 2}) {
   final palette = financePaletteOf(context);

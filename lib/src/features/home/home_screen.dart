@@ -417,6 +417,7 @@ class _CompassDockState extends State<_CompassDock> {
     final iconSize = desktop ? 24.0 : 22.0;
     final cpuSoftwareWeb = compassIsCpuSoftwareWeb;
     final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final enableBlur = !cpuSoftwareWeb && palette.dockBlurSigma > 0;
     final effectiveSigma = math.min(palette.dockBlurSigma, 20.0);
@@ -431,20 +432,32 @@ class _CompassDockState extends State<_CompassDock> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: cpuSoftwareWeb
-                  ? [
-                      Colors.white.withValues(alpha: .88),
-                      const Color(0xFFE6F4FF).withValues(alpha: .82),
-                      Colors.white.withValues(alpha: .86),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: .64),
-                      const Color(0xFFE6F4FF).withValues(alpha: .48),
-                      Colors.white.withValues(alpha: .58),
-                    ],
+              colors: isDark
+                  ? (cpuSoftwareWeb
+                      ? [
+                          palette.surfaceAlt.withValues(alpha: .94),
+                          palette.surface.withValues(alpha: .90),
+                          palette.surfaceAlt.withValues(alpha: .92),
+                        ]
+                      : [
+                          palette.surfaceAlt.withValues(alpha: .76),
+                          palette.surface.withValues(alpha: .64),
+                          palette.cardTint.withValues(alpha: .72),
+                        ])
+                  : (cpuSoftwareWeb
+                      ? [
+                          Colors.white.withValues(alpha: .88),
+                          const Color(0xFFE6F4FF).withValues(alpha: .82),
+                          Colors.white.withValues(alpha: .86),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: .64),
+                          const Color(0xFFE6F4FF).withValues(alpha: .48),
+                          Colors.white.withValues(alpha: .58),
+                        ]),
             ),
             border: Border.all(
-              color: Colors.white.withValues(alpha: .72),
+              color: Colors.white.withValues(alpha: isDark ? .20 : .72),
               width: 1.0,
             ),
             borderRadius: radius,
@@ -638,6 +651,7 @@ class _DockAnimatedIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final distance =
         hoveredIndex == null ? null : (index - hoveredIndex!).abs();
     final isHovered = distance == 0;
@@ -666,7 +680,7 @@ class _DockAnimatedIcon extends StatelessWidget {
     final showCapsule = selected || isHovered;
     final Color? capsuleColor = switch ((isLiquidGlass, selected, isHovered)) {
       (true, true, _) => null,
-      (true, false, true) => Colors.white.withValues(alpha: .50),
+      (true, false, true) => Colors.white.withValues(alpha: isDark ? .14 : .50),
       (false, true, _) => palette.selectedSurface ??
           (palette.monochrome
               ? palette.surfaceAlt
@@ -702,16 +716,25 @@ class _DockAnimatedIcon extends StatelessWidget {
                 ? LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: .94),
-                      const Color(0xFFD6EEFF).withValues(alpha: .78),
-                    ],
+                    colors: isDark
+                        ? [
+                            palette.selectedSurface ?? palette.surfaceAlt,
+                            palette.surfaceAlt.withValues(alpha: .88),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: .94),
+                            const Color(0xFFD6EEFF).withValues(alpha: .78),
+                          ],
                   )
                 : null,
             borderRadius: BorderRadius.circular(999),
             border: isLiquidGlass && showCapsule
                 ? Border.all(
-                    color: Colors.white.withValues(alpha: selected ? .90 : .72),
+                    color: Colors.white.withValues(
+                      alpha: isDark
+                          ? (selected ? .32 : .20)
+                          : (selected ? .90 : .72),
+                    ),
                   )
                 : null,
             boxShadow: [
@@ -764,6 +787,7 @@ class _DockFloatingLabel extends StatelessWidget {
         .clamp(0.0, dockWidth - pillBoxWidth)
         .toDouble();
     final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(999);
     final bg = (palette.monochrome ? palette.textPrimary : palette.seed)
         .withValues(alpha: 1);
@@ -780,7 +804,9 @@ class _DockFloatingLabel extends StatelessWidget {
           fontSize: 12,
           height: 1.1,
           fontWeight: FontWeight.w600,
-          color: isLiquidGlass ? const Color(0xFF15283B) : fg,
+          color: isLiquidGlass
+              ? (isDark ? palette.textPrimary : const Color(0xFF15283B))
+              : fg,
         ),
       ),
     );
@@ -792,10 +818,11 @@ class _DockFloatingLabel extends StatelessWidget {
           borderRadius: radius,
           boxShadow: [
             if (!cpuSoftwareWeb)
-              const BoxShadow(
-                color: Color(0x2B0A6ED1),
+              BoxShadow(
+                color:
+                    isDark ? const Color(0x4D020812) : const Color(0x2B0A6ED1),
                 blurRadius: 12,
-                offset: Offset(0, 4),
+                offset: const Offset(0, 4),
               ),
           ],
         ),
@@ -813,14 +840,19 @@ class _DockFloatingLabel extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: .92),
-                    const Color(0xFFE6F4FF).withValues(alpha: .84),
-                  ],
+                  colors: isDark
+                      ? [
+                          palette.surfaceAlt.withValues(alpha: .94),
+                          palette.surface.withValues(alpha: .90),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: .92),
+                          const Color(0xFFE6F4FF).withValues(alpha: .84),
+                        ],
                 ),
                 borderRadius: radius,
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: .94),
+                  color: Colors.white.withValues(alpha: isDark ? .24 : .94),
                   width: 1,
                 ),
               ),

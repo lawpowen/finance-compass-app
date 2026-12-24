@@ -1329,7 +1329,8 @@ class _TemplatePresentation {
   final TransactionTemplate? template;
   final FinanceTransaction? draft;
   final bool showPositiveSign;
-  String get formattedAmount => compassMoney(amount, currency: currency, showPositiveSign: showPositiveSign);
+  String get formattedAmount => compassMoney(amount,
+      currency: currency, showPositiveSign: showPositiveSign);
 }
 
 class _RecurringPresentation extends _TemplatePresentation {

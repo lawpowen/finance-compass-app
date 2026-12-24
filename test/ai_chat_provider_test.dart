@@ -352,8 +352,7 @@ void main() {
     expect(bgContainer.read(aiChatProvider).availability,
         AiChatAvailability.ready);
 
-    final sendFuture =
-        bgContainer.read(aiChatProvider.notifier).send('本月消费？');
+    final sendFuture = bgContainer.read(aiChatProvider.notifier).send('本月消费？');
     await _tick();
     expect(bgClient.startedQuestions, ['本月消费？']);
     expect(bgClient.streamAfters, [0]);

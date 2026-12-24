@@ -230,7 +230,8 @@ void main() {
     expect(events.last.type, AiChatEventType.done);
   });
 
-  test('background job client methods send expected HTTP requests and parse responses',
+  test(
+      'background job client methods send expected HTTP requests and parse responses',
       () async {
     final queue = <_Request>[];
     final client = AiChatClient(
@@ -252,7 +253,8 @@ void main() {
     );
     final startReq = await queue.last.recorded.future;
     expect(startReq.method, 'POST');
-    expect(startReq.uri.toString(), 'https://finance.example/api/sync/v1/ai/jobs');
+    expect(
+        startReq.uri.toString(), 'https://finance.example/api/sync/v1/ai/jobs');
     expect(startReq.headers['X-Finance-Account'], 'acc-1');
     queue.last.response.complete(
       _response('application/json', '{"jobId":"job-123","status":"running"}',
@@ -261,8 +263,9 @@ void main() {
     expect(await startFuture, 'job-123');
 
     // 2. streamJob(after: 2) -> GET /api/sync/v1/ai/jobs/job-123/stream?after=2
-    final eventsFuture =
-        client.streamJob(accountId: 'acc-1', jobId: 'job-123', after: 2).toList();
+    final eventsFuture = client
+        .streamJob(accountId: 'acc-1', jobId: 'job-123', after: 2)
+        .toList();
     final streamReq = await queue.last.recorded.future;
     expect(streamReq.method, 'GET');
     expect(streamReq.uri.toString(),

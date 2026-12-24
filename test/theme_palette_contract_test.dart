@@ -5,18 +5,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('selectableStyles and normalize expose only the 3 active themes', () {
+  test(
+      'selectableStyles and normalize expose all 7 active light and dark themes',
+      () {
     expect(
       AppThemeStyle.selectableStyles,
       [
         AppThemeStyle.monochrome,
         AppThemeStyle.dopamine,
         AppThemeStyle.liquidGlass,
+        AppThemeStyle.obsidian,
+        AppThemeStyle.midnightGlass,
+        AppThemeStyle.warmNight,
+        AppThemeStyle.neonNight,
       ],
     );
+    expect(AppThemeStyle.dopamine.isDark, isFalse);
+    expect(AppThemeStyle.liquidGlass.isDark, isFalse);
+    expect(AppThemeStyle.obsidian.isDark, isTrue);
+    expect(AppThemeStyle.midnightGlass.isDark, isTrue);
+    expect(AppThemeStyle.warmNight.isDark, isTrue);
+    expect(AppThemeStyle.neonNight.isDark, isTrue);
     expect(AppThemeStyle.normalize('dopamine'), AppThemeStyle.dopamine);
     expect(AppThemeStyle.normalize('liquidGlass'), AppThemeStyle.liquidGlass);
     expect(AppThemeStyle.normalize('monochrome'), AppThemeStyle.monochrome);
+    expect(AppThemeStyle.normalize('obsidian'), AppThemeStyle.obsidian);
+    expect(
+      AppThemeStyle.normalize('midnightGlass'),
+      AppThemeStyle.midnightGlass,
+    );
+    expect(AppThemeStyle.normalize('warmNight'), AppThemeStyle.warmNight);
+    expect(AppThemeStyle.normalize('neonNight'), AppThemeStyle.neonNight);
     expect(AppThemeStyle.normalize('abyss'), AppThemeStyle.monochrome);
     expect(AppThemeStyle.normalize('darkWood'), AppThemeStyle.monochrome);
     expect(AppThemeStyle.normalize(null), AppThemeStyle.monochrome);
@@ -53,9 +72,9 @@ void main() {
   });
 
   testWidgets(
-      'CompassCard and CompassBackground render cleanly under liquidGlass and dopamine',
+      'CompassCard and CompassBackground render cleanly under all selectable themes',
       (tester) async {
-    for (final style in [AppThemeStyle.dopamine, AppThemeStyle.liquidGlass]) {
+    for (final style in AppThemeStyle.selectableStyles) {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildFinanceTheme(style),

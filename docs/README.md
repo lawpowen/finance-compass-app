@@ -12,7 +12,7 @@ Homelab 同步 Web 和 GitHub 原生发布有各自的版本记录。源码中�
 - [模块设计](MODULE_DESIGN.md)
 - [UI 参考基线](UI_REFERENCE.md)
 - [全应用交互审计](INTERACTION_AUDIT.md)
-- [数据设计与迁移](DATA_DESIGN.md)
+- [数据设计与迁移](DATA_DESIGN.md)，含[账户余额的计算与保存](DATA_DESIGN.md#账户余额的计算与保存)
 - [接口与导入导出](INTERFACES.md)
 - [安全与运维](SECURITY_AND_OPERATIONS.md)
 - [公开发布、测试版与数据恢复作业](RELEASE_WORKFLOW.md)
@@ -27,5 +27,9 @@ Homelab 同步 Web 和 GitHub 原生发布有各自的版本记录。源码中�
 - [测试与质量](TESTING_AND_QUALITY.md)
 - [代码—文档追踪](TRACEABILITY.md)
 - [变更记录](CHANGELOG.md)
+
+## 本机代码索引
+
+在项目根目录执行 `codegraph init --yes` 建立索引，执行 `codegraph sync` 更新索引，用 `codegraph status --json` 检查状态。已知符号的调用关系可用 `codegraph explore "FinanceRepository accountBalanceAt"` 或指定本项目绝对路径调用 `codegraph_explore`。索引范围见根目录的 `codegraph.json`。生成的 `.codegraph/` 留在本机。索引排除生成源码、构建产物和账本备份。查询结果以源码为准。
 
 维护规则见项目根目录的 `AGENTS.md`。修改数据模型、页面流程、业务规则、接口或配置时，必须在同一变更中更新对应文档。

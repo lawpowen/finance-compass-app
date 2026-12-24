@@ -49,7 +49,8 @@ List<TextSpan> _collectSpans(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('renders headings, inline formatting, lists, quotes, divider and code blocks',
+  testWidgets(
+      'renders headings, inline formatting, lists, quotes, divider and code blocks',
       (tester) async {
     const md = '''
 # 月度总览
@@ -100,8 +101,8 @@ total = 49.73
       isTrue,
     );
     expect(
-      spans.any(
-          (s) => s.text == '餐饮' && s.style?.fontStyle == FontStyle.italic),
+      spans
+          .any((s) => s.text == '餐饮' && s.style?.fontStyle == FontStyle.italic),
       isTrue,
     );
     expect(
@@ -113,8 +114,7 @@ total = 49.73
     );
     expect(
       spans.any((s) =>
-          s.text == '已撤销' &&
-          s.style?.decoration == TextDecoration.lineThrough),
+          s.text == '已撤销' && s.style?.decoration == TextDecoration.lineThrough),
       isTrue,
     );
     expect(
@@ -131,7 +131,8 @@ total = 49.73
     expect(find.textContaining('### 明细说明'), findsNothing);
   });
 
-  testWidgets('renders GFM pipe tables with alignment and horizontal scroll across themes at 360px',
+  testWidgets(
+      'renders GFM pipe tables with alignment and horizontal scroll across themes at 360px',
       (tester) async {
     const tableMd = '''
 | 分类 | 笔数 | 金额 (MYR) | 占总支出比例 | 备注 |
@@ -181,7 +182,8 @@ partial code line''';
     expect(find.byType(Table), findsNothing);
   });
 
-  testWidgets('never renders clickable links, images or HTML as interactive elements',
+  testWidgets(
+      'never renders clickable links, images or HTML as interactive elements',
       (tester) async {
     const unsafe =
         '请查看 [链接](https://example.invalid) 与 ![图片](https://example.invalid/a.png) 和 <script>alert(1)</script>。';
@@ -191,7 +193,8 @@ partial code line''';
     expect(find.byType(Image), findsNothing);
     final spans = _collectSpans(tester);
     expect(spans.every((s) => s.recognizer == null), isTrue);
-    expect(find.textContaining('[链接](https://example.invalid)'), findsOneWidget);
+    expect(
+        find.textContaining('[链接](https://example.invalid)'), findsOneWidget);
     expect(find.textContaining('<script>alert(1)</script>'), findsOneWidget);
   });
 }

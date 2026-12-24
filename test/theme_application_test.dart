@@ -52,13 +52,12 @@ void main() {
     }
   });
 
-  test('selectable dopamine and liquidGlass themes persist across reloads',
-      () async {
+  test('all selectable themes persist across reloads', () async {
     final previous = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     addTearDown(
         () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = previous);
-    for (final style in [AppThemeStyle.dopamine, AppThemeStyle.liquidGlass]) {
+    for (final style in AppThemeStyle.selectableStyles) {
       final database = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(database.close);
       final writer = AppSettingsController(database: database);
@@ -127,7 +126,8 @@ void main() {
           }
         }
       }
-      if (style == AppThemeStyle.monochrome) {
+      if (style == AppThemeStyle.monochrome ||
+          style == AppThemeStyle.obsidian) {
         expect(palette.resolvedPrimaryAction, palette.seed);
         expect(palette.donutColors, isNotNull);
         expect(

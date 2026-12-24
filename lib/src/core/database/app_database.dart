@@ -482,20 +482,26 @@ class AppDatabase extends _$AppDatabase {
             if (decoded is! List) throw FormatException('旧预设数据格式无效：$key');
             final ids = <String>{};
             final accountIds = (await (selectOnly(accounts)
-                  ..addColumns([accounts.id]))
-                .map((row) => row.read(accounts.id)!)
-                .get()).toSet();
+                      ..addColumns([accounts.id]))
+                    .map((row) => row.read(accounts.id)!)
+                    .get())
+                .toSet();
             final categoryIds = (await (selectOnly(categories)
-                  ..addColumns([categories.id]))
-                .map((row) => row.read(categories.id)!)
-                .get()).toSet();
+                      ..addColumns([categories.id]))
+                    .map((row) => row.read(categories.id)!)
+                    .get())
+                .toSet();
             for (final row in decoded) {
               if (row is! Map) throw FormatException('旧预设条目无效：$key');
               final id = row['id'];
-              if (id is! String || id.trim().isEmpty || !ids.add(id) ||
+              if (id is! String ||
+                  id.trim().isEmpty ||
+                  !ids.add(id) ||
                   !accountIds.contains(row['account_id']) ||
-                  (row['to_account_id'] != null && !accountIds.contains(row['to_account_id'])) ||
-                  (row['category_id'] != null && !categoryIds.contains(row['category_id']))) {
+                  (row['to_account_id'] != null &&
+                      !accountIds.contains(row['to_account_id'])) ||
+                  (row['category_id'] != null &&
+                      !categoryIds.contains(row['category_id']))) {
                 throw FormatException('旧预设 ID 或关联账户、类别无效：$key');
               }
             }

@@ -172,7 +172,6 @@ class PeriodComparisonCard extends StatelessWidget {
       ),
     );
   }
-
 }
 
 class _PeriodValue extends StatelessWidget {

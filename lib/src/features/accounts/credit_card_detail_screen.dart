@@ -56,9 +56,12 @@ class _CreditCardDetailScreenState
   Widget build(BuildContext context) {
     final liveRepository =
         ref.watch(financeRepositoryProvider).valueOrNull ?? widget.repository;
-    final liveAccount = liveRepository.accounts.where((a) => a.id == widget.account.id).firstOrNull;
+    final liveAccount = liveRepository.accounts
+        .where((a) => a.id == widget.account.id)
+        .firstOrNull;
     if (!identical(liveRepository.database, widget.repository.database) ||
-        liveAccount == null || liveAccount.accountType != AccountType.creditCard) {
+        liveAccount == null ||
+        liveAccount.accountType != AccountType.creditCard) {
       return const UnavailableAccountPage();
     }
     final isHistoricalCutoff = _historicalCutoff != null;
@@ -274,7 +277,9 @@ class _CreditCardDetailScreenState
                           key: const Key('record-credit-card-repayment'),
                           label: display.paymentActionLabel,
                           height: 42,
-                          onPressed: liveAccount.isActive && display.canRepay && !isHistoricalCutoff
+                          onPressed: liveAccount.isActive &&
+                                  display.canRepay &&
+                                  !isHistoricalCutoff
                               ? () => _addRepayment(
                                     context,
                                     liveRepository,
@@ -627,7 +632,8 @@ class _CreditCardDetailScreenState
   }
 
   Future<void> _editAccount(BuildContext context, Account current) async {
-    final live = ref.read(financeRepositoryProvider).valueOrNull ?? widget.repository;
+    final live =
+        ref.read(financeRepositoryProvider).valueOrNull ?? widget.repository;
     final updated = await showDialog<Account>(
       context: context,
       builder: (_) => AccountFormDialog.edit(current, live),
@@ -804,7 +810,8 @@ class _CreditCardRepaymentDialogState
       );
       return;
     }
-    Navigator.pop(context, (amount: amount, date: date, postingDate: postingDate));
+    Navigator.pop(
+        context, (amount: amount, date: date, postingDate: postingDate));
   }
 
   @override

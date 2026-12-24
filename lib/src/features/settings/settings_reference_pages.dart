@@ -1355,6 +1355,7 @@ class _AppearanceLivePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final actionColor = palette.resolvedPrimaryAction;
+    final isDark = style.isDark;
     return CompassCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1395,7 +1396,12 @@ class _AppearanceLivePreview extends StatelessWidget {
                         ? LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [const Color(0xFF1E8AE8), actionColor],
+                            colors: isDark
+                                ? [
+                                    Color.lerp(actionColor, Colors.white, .20)!,
+                                    actionColor,
+                                  ]
+                                : [const Color(0xFF1E8AE8), actionColor],
                             stops: const [0.0, 0.5],
                           )
                         : null,
@@ -1475,15 +1481,21 @@ class _AppearanceLivePreview extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withValues(alpha: .64),
-                      const Color(0xFFE6F4FF).withValues(alpha: .48),
-                      Colors.white.withValues(alpha: .58),
-                    ],
+                    colors: isDark
+                        ? [
+                            palette.surfaceAlt.withValues(alpha: .76),
+                            palette.surface.withValues(alpha: .64),
+                            palette.cardTint.withValues(alpha: .72),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: .64),
+                            const Color(0xFFE6F4FF).withValues(alpha: .48),
+                            Colors.white.withValues(alpha: .58),
+                          ],
                   ),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: .72),
+                    color: Colors.white.withValues(alpha: isDark ? .20 : .72),
                   ),
                 ),
                 child: Padding(
@@ -1510,16 +1522,24 @@ class _AppearanceLivePreview extends StatelessWidget {
                                       gradient: LinearGradient(
                                         begin: Alignment.topCenter,
                                         end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.white.withValues(alpha: .94),
-                                          const Color(0xFFD6EEFF)
-                                              .withValues(alpha: .78),
-                                        ],
+                                        colors: isDark
+                                            ? [
+                                                palette.selectedSurface ??
+                                                    palette.surfaceAlt,
+                                                palette.surfaceAlt
+                                                    .withValues(alpha: .88),
+                                              ]
+                                            : [
+                                                Colors.white
+                                                    .withValues(alpha: .94),
+                                                const Color(0xFFD6EEFF)
+                                                    .withValues(alpha: .78),
+                                              ],
                                       ),
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: .90),
+                                        color: Colors.white.withValues(
+                                            alpha: isDark ? .30 : .90),
                                       ),
                                     )
                                   : null,
@@ -1619,6 +1639,10 @@ class _ThemeOptionCard extends StatelessWidget {
                   Text(
                     style.label,
                     style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  CompassStatusBadge(
+                    label: style.isDark ? '深色' : '浅色',
+                    color: activePalette.textMuted,
                   ),
                   if (currentlyApplied)
                     CompassStatusBadge(

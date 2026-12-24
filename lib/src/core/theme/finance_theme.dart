@@ -266,6 +266,148 @@ FinanceThemePalette paletteForStyle(AppThemeStyle style) {
         dockSurfaceAlpha: 0.58,
         dockShadowColor: Color(0x2A0B3D66),
       );
+    case AppThemeStyle.obsidian:
+      return const FinanceThemePalette(
+        seed: Color(0xFFE4E7EC),
+        background: Color(0xFF0E1013),
+        backgroundTop: Color(0xFF111418),
+        backgroundBottom: Color(0xFF0B0D10),
+        surface: Color(0xFF171A20),
+        cardSurface: Color(0xFF171A20),
+        surfaceAlt: Color(0xFF21262E),
+        border: Color(0xFF2B313B),
+        cardTint: Color(0xFF171A20),
+        cardBorderStrong: Color(0xFF47505E),
+        selectedSurface: Color(0xFF272D36),
+        textPrimary: Color(0xFFE8EAEE),
+        textMuted: Color(0xFF9EA6B2),
+        gradient: [Color(0xFF2E333C), Color(0xFF171A20)],
+        income: Color(0xFF56C994),
+        expense: Color(0xFFF27D74),
+        warning: Color(0xFFE8B04A),
+        primaryAction: Color(0xFFE4E7EC),
+        cardShadowColor: Color(0x38000000),
+        dockSurfaceAlpha: 0.94,
+        dockShadowColor: Color(0x4D000000),
+        donutColors: [
+          Color(0xFF4A4A4A),
+          Color(0xFF707070),
+          Color(0xFF9E9E9E),
+          Color(0xFFD6D6D6),
+        ],
+        donutSeparatorColor: Color(0xFF171A20),
+        monochrome: true,
+      );
+    case AppThemeStyle.midnightGlass:
+      const accent = Color(0xFF4AD0D8);
+      return const FinanceThemePalette(
+        seed: Color(0xFF68B8FF),
+        background: Color(0xFF091422),
+        backgroundTop: Color(0xFF081220),
+        backgroundMiddle: Color(0xFF0D1D32),
+        backgroundBottom: Color(0xFF0A1B27),
+        surface: Color(0xFF122338),
+        cardSurface: Color(0xAD13253B),
+        surfaceAlt: Color(0xFF1A314D),
+        border: Color(0xFF2B4A6E),
+        cardTint: Color(0xFF152942),
+        cardBorderStrong: Color(0xFF4873A3),
+        selectedSurface: Color(0xFF203D60),
+        glassHighlightColor: Color(0x66D6ECFF),
+        textPrimary: Color(0xFFEBF3FC),
+        textMuted: Color(0xFFA2BAD3),
+        gradient: [accent, Color(0xFF152942)],
+        primaryAction: Color(0xFF55A9FA),
+        income: Color(0xFF58D4AA),
+        expense: Color(0xFFFF8585),
+        warning: Color(0xFFF0B454),
+        accent: accent,
+        donutColors: [
+          Color(0xFF55A9FA),
+          accent,
+          Color(0xFF8C9EFF),
+          Color(0xFF688AA8),
+          Color(0xFF7CC6F2),
+        ],
+        donutSeparatorColor: Color(0xFF122338),
+        cardBlurSigma: 12,
+        cardShadowColor: Color(0x4A020812),
+        dockBlurSigma: 20,
+        dockSurfaceAlpha: 0.64,
+        dockShadowColor: Color(0x5A020812),
+      );
+    case AppThemeStyle.warmNight:
+      const accent = Color(0xFFD98E73);
+      return const FinanceThemePalette(
+        seed: Color(0xFFE5AB62),
+        background: Color(0xFF14110F),
+        backgroundTop: Color(0xFF171311),
+        backgroundBottom: Color(0xFF110E0C),
+        surface: Color(0xFF1E1916),
+        cardSurface: Color(0xFF1E1916),
+        surfaceAlt: Color(0xFF28221E),
+        border: Color(0xFF382F29),
+        cardTint: Color(0xFF241E1A),
+        cardBorderStrong: Color(0xFF5A4C42),
+        selectedSurface: Color(0xFF332B24),
+        textPrimary: Color(0xFFF0E7DC),
+        textMuted: Color(0xFFB8AA9B),
+        gradient: [Color(0xFFE5AB62), Color(0xFF241E1A)],
+        primaryAction: Color(0xFFE5AB62),
+        income: Color(0xFF72C994),
+        expense: Color(0xFFEB8475),
+        warning: Color(0xFFF0B95B),
+        accent: accent,
+        donutColors: [
+          Color(0xFFE5AB62),
+          Color(0xFF72C994),
+          accent,
+          Color(0xFFA69888),
+          Color(0xFFC8A679),
+        ],
+        donutSeparatorColor: Color(0xFF1E1916),
+        cardBlurSigma: 0,
+        cardShadowColor: Color(0x3D000000),
+        dockBlurSigma: 10,
+        dockSurfaceAlpha: 0.94,
+        dockShadowColor: Color(0x52000000),
+      );
+    case AppThemeStyle.neonNight:
+      const accent = Color(0xFFC5B8FF);
+      return const FinanceThemePalette(
+        seed: Color(0xFF5CE0C8),
+        background: Color(0xFF120F1C),
+        backgroundTop: Color(0xFF141020),
+        backgroundBottom: Color(0xFF0E131D),
+        surface: Color(0xFF1B1729),
+        cardSurface: Color(0xFF1B1729),
+        surfaceAlt: Color(0xFF252038),
+        border: Color(0xFF342E4C),
+        cardTint: Color(0xFF211C31),
+        cardBorderStrong: Color(0xFF554A7B),
+        selectedSurface: Color(0xFF2F2848),
+        textPrimary: Color(0xFFF2EFFA),
+        textMuted: Color(0xFFAEA7C7),
+        gradient: [accent, Color(0xFF211C31)],
+        primaryAction: Color(0xFFF5B27D),
+        income: Color(0xFF5CE0C8),
+        expense: Color(0xFFF5829D),
+        warning: Color(0xFFF5B964),
+        accent: accent,
+        donutColors: [
+          Color(0xFF5CE0C8),
+          Color(0xFFF5B27D),
+          accent,
+          Color(0xFF83A4B3),
+          Color(0xFFF5829D),
+        ],
+        donutSeparatorColor: Color(0xFF1B1729),
+        cardBlurSigma: 0,
+        cardShadowColor: Color(0x4005030B),
+        dockBlurSigma: 10,
+        dockSurfaceAlpha: 0.94,
+        dockShadowColor: Color(0x5205030B),
+      );
     case AppThemeStyle.tide:
       return const FinanceThemePalette(
         seed: Color(0xFF4C7269),
@@ -518,7 +660,9 @@ ThemeData buildFinanceTheme(AppThemeStyle style, {Locale? locale}) {
   // barrier, so text stays crisp) framed by a white specular rim.
   final glass = palette.glassHighlightColor != null;
   final glassSheetSurface = palette.surface.withValues(alpha: .96);
-  final glassRim = BorderSide(color: Colors.white.withValues(alpha: .85));
+  final glassRim = BorderSide(
+    color: Colors.white.withValues(alpha: isDark ? .20 : .85),
+  );
 
   return ThemeData(
     useMaterial3: true,
@@ -627,7 +771,9 @@ ThemeData buildFinanceTheme(AppThemeStyle style, {Locale? locale}) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: glass
-          ? Colors.white.withValues(alpha: 0.62)
+          ? (isDark
+              ? palette.surfaceAlt.withValues(alpha: 0.74)
+              : Colors.white.withValues(alpha: 0.62))
           : palette.surfaceAlt.withValues(alpha: 0.6),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

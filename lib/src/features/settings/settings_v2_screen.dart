@@ -473,7 +473,25 @@ class _SettingsSearchDelegate extends SearchDelegate<void> {
   ];
 
   static const _searchAliases = <String, List<String>>{
-    '外观与主题': ['主题', '外观', '黑白极简', '多巴胺', '苹果液态玻璃', 'theme', 'appearance'],
+    '外观与主题': [
+      '主题',
+      '外观',
+      '暗色',
+      '深色',
+      '夜间',
+      '护眼',
+      '黑白极简',
+      '多巴胺',
+      '苹果液态玻璃',
+      '暗夜极简',
+      '暗夜液态玻璃',
+      '暖夜护眼',
+      '暗夜多巴胺',
+      'theme',
+      'appearance',
+      'dark',
+      'night',
+    ],
   };
 
   @override

@@ -145,21 +145,35 @@ class FinanceDonutPanel extends StatelessWidget {
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: cpuSoftware
-                    ? [
-                        Colors.white.withValues(alpha: .84),
-                        surface.withValues(alpha: .78),
-                        const Color(0xFFEAF5FF).withValues(alpha: .82),
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: .68),
-                        surface,
-                        const Color(0xFFEAF5FF).withValues(alpha: .56),
-                      ],
+                colors: dark
+                    ? (cpuSoftware
+                        ? [
+                            palette.surfaceAlt.withValues(alpha: .92),
+                            surface.withValues(alpha: .88),
+                            palette.cardTint.withValues(alpha: .90),
+                          ]
+                        : [
+                            palette.surfaceAlt.withValues(alpha: .74),
+                            surface,
+                            palette.cardTint.withValues(alpha: .66),
+                          ])
+                    : (cpuSoftware
+                        ? [
+                            Colors.white.withValues(alpha: .84),
+                            surface.withValues(alpha: .78),
+                            const Color(0xFFEAF5FF).withValues(alpha: .82),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: .68),
+                            surface,
+                            const Color(0xFFEAF5FF).withValues(alpha: .56),
+                          ]),
               )
             : null,
         border: Border.all(
-          color: isLiquidGlass ? Colors.white.withValues(alpha: .62) : border,
+          color: isLiquidGlass
+              ? Colors.white.withValues(alpha: dark ? .18 : .62)
+              : border,
           width: isLiquidGlass ? 1.0 : 1.0,
         ),
         borderRadius: cardRadius,

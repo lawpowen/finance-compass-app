@@ -7,7 +7,8 @@ import '../../core/models/credit_card_billing.dart';
 import '../../core/providers/mutations/account_mutations.dart';
 import '../../core/providers/repository_provider.dart';
 import '../../core/theme/finance_theme.dart';
-import '../../core/utils/currency_formatter.dart' show moneyDisplayParts, normalizeCurrency;
+import '../../core/utils/currency_formatter.dart'
+    show moneyDisplayParts, normalizeCurrency;
 import '../shared/compass_ui.dart';
 import '../shared/finance_donut.dart';
 import '../settings/settings_reference_pages.dart';
@@ -141,7 +142,9 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               compassMoney(netAssets, currency: baseCurrency),
               key: const Key('accounts-net-worth'),
               style: TextStyle(
-                color: moneyDisplayParts(netAssets).sign < 0 ? palette.expense : palette.textPrimary,
+                color: moneyDisplayParts(netAssets).sign < 0
+                    ? palette.expense
+                    : palette.textPrimary,
                 fontSize: 34,
                 fontWeight: FontWeight.w700,
                 letterSpacing: .2,
@@ -174,7 +177,9 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                       label: '负债',
                       value: liabilities,
                       currency: baseCurrency,
-                      valueColor: moneyDisplayParts(liabilities).sign > 0 ? palette.expense : null,
+                      valueColor: moneyDisplayParts(liabilities).sign > 0
+                          ? palette.expense
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     _BreakdownLine(
@@ -1081,11 +1086,13 @@ class _AccountRow extends StatelessWidget {
             usageAmount: usageAmount,
             historical: isHistorical,
           );
-    final amount = cardDisplay?.amount ?? switch (account.accountType) {
-      AccountType.loan => (-rawBalance).clamp(0.0, double.infinity).toDouble(),
-      AccountType.creditCard => rawBalance.abs(),
-      _ => rawBalance,
-    };
+    final amount = cardDisplay?.amount ??
+        switch (account.accountType) {
+          AccountType.loan =>
+            (-rawBalance).clamp(0.0, double.infinity).toDouble(),
+          AccountType.creditCard => rawBalance.abs(),
+          _ => rawBalance,
+        };
     final baseCurrency = repository.baseCurrency;
     final foreignCurrency = account.currency.trim().toUpperCase() !=
         baseCurrency.trim().toUpperCase();
@@ -1129,7 +1136,8 @@ class _AccountRow extends StatelessWidget {
         ? [
             if (!account.isActive && !isHistorical) '已停用',
             account.institution,
-            if (account.accountType == AccountType.loan && moneyDisplayParts(rawBalance).sign > 0)
+            if (account.accountType == AccountType.loan &&
+                moneyDisplayParts(rawBalance).sign > 0)
               '溢还 ${compassMoney(rawBalance, currency: account.currency)}',
             if (account.accountType == AccountType.loan &&
                 account.hasCompleteLoanProfile)
@@ -1195,7 +1203,9 @@ class _AccountRow extends StatelessWidget {
               amount: amount,
               currency: account.currency,
               amountColor: cardDisplay?.amountColor ??
-                  (moneyDisplayParts(amount).sign < 0 ? palette.expense : palette.textPrimary),
+                  (moneyDisplayParts(amount).sign < 0
+                      ? palette.expense
+                      : palette.textPrimary),
               baseEquivalent: baseEquivalent,
               baseCurrency: baseCurrency,
             ),
