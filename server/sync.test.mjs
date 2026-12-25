@@ -269,13 +269,21 @@ test('background AI jobs survive client disconnect, replay missed deltas with af
     method: 'POST', cookie: cookie1, accountId: '1', body: { message: '本月预算？' },
   });
   assert.equal(createdRes.status, 201);
-  const { jobId } = await createdRes.json();
+  const { jobId, threadId } = await createdRes.json();
   assert.ok(jobId);
+  assert.ok(threadId);
 
   // Account 2 cannot view or cancel Account 1's job.
   assert.deepEqual(await (await request('/ai/jobs/latest', { cookie: cookie2, accountId: '2' })).json(), { job: null });
   assert.equal((await request(`/ai/jobs/${jobId}/stream`, { cookie: cookie2, accountId: '2' })).status, 404);
   assert.equal((await request(`/ai/jobs/${jobId}/cancel`, { method: 'POST', cookie: cookie2, accountId: '2' })).status, 404);
+  assert.deepEqual(await (await request('/ai/threads', { cookie: cookie2, accountId: '2' })).json(), { threads: [] });
+  assert.equal((await request(`/ai/threads/${threadId}`, { cookie: cookie2, accountId: '2' })).status, 404);
+  assert.equal((await request(`/ai/threads/${threadId}`, { method: 'DELETE', cookie: cookie2, accountId: '2' })).status, 404);
+  // Account 2 cannot append a job into Account 1's thread.
+  assert.equal((await request('/ai/jobs', {
+    method: 'POST', cookie: cookie2, accountId: '2', body: { message: '越权提问', threadId },
+  })).status, 404);
 
   // Attach SSE stream, read first delta, then disconnect like a backgrounded mobile tab.
   const abort1 = new AbortController();
@@ -305,13 +313,27 @@ test('background AI jobs survive client disconnect, replay missed deltas with af
 
   const latest = await (await request('/ai/jobs/latest', { cookie: cookie1, accountId: '1' })).json();
   assert.equal(latest.job.jobId, jobId);
+  assert.equal(latest.job.threadId, threadId);
   assert.equal(latest.job.status, 'done');
   assert.equal(latest.job.text, '第一段第二段');
 
+  const threadsRes = await (await request('/ai/threads', { cookie: cookie1, accountId: '1' })).json();
+  assert.equal(threadsRes.threads.length, 1);
+  assert.equal(threadsRes.threads[0].id, threadId);
+  assert.equal(threadsRes.threads[0].title, '本月预算？');
+  assert.equal(threadsRes.threads[0].messageCount, 2);
+  const detailRes = await (await request(`/ai/threads/${threadId}`, { cookie: cookie1, accountId: '1' })).json();
+  assert.equal(detailRes.messages.length, 2);
+  assert.equal(detailRes.messages[0].role, 'user');
+  assert.equal(detailRes.messages[0].content, '本月预算？');
+  assert.equal(detailRes.messages[1].role, 'assistant');
+  assert.equal(detailRes.messages[1].content, '第一段第二段');
+
   // Explicit cancel aborts upstream and frees the active slot.
   const created2 = await (await request('/ai/jobs', {
-    method: 'POST', cookie: cookie1, accountId: '1', body: { message: '现金流？' },
+    method: 'POST', cookie: cookie1, accountId: '1', body: { message: '现金流？', threadId },
   })).json();
+  assert.equal(created2.threadId, threadId);
   assert.equal((await request('/ai/jobs', {
     method: 'POST', cookie: cookie1, accountId: '1', body: { message: '并发问题' },
   })).status, 429);
@@ -320,8 +342,127 @@ test('background AI jobs survive client disconnect, replay missed deltas with af
   })).status, 204);
   await secondJobCanceled.promise;
 
+  // Deleting a thread requires matching Origin and removes it for the owner.
+  assert.equal((await request(`/ai/threads/${threadId}`, {
+    method: 'DELETE', cookie: cookie1, accountId: '1', requestOrigin: 'https://foreign.example.test',
+  })).status, 403);
+  assert.equal((await request(`/ai/threads/${threadId}`, {
+    method: 'DELETE', cookie: cookie1, accountId: '1',
+  })).status, 204);
+  assert.equal((await request(`/ai/threads/${threadId}`, { cookie: cookie1, accountId: '1' })).status, 404);
+  assert.deepEqual(await (await request('/ai/threads', { cookie: cookie1, accountId: '1' })).json(), { threads: [] });
+
   // Logout clears jobs for that session.
   assert.equal((await request('/logout', { method: 'POST', cookie: cookie1, accountId: '1' })).status, 204);
+});
+
+test('AI threads persist across database reopen, enforce invalid threadId validation, and isolate v1->v2 migration', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'finance-ai-threads-'));
+  const filename = join(directory, 'sync.sqlite3');
+  let activeStore = null;
+  let server = null;
+  t.after(() => {
+    server?.closeAllConnections();
+    server?.close();
+    activeStore?.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  // Create a schema v1 database directly and verify migration to v2 preserves existing ledger data.
+  const v1 = new DatabaseSync(filename);
+  v1.exec(`
+    CREATE TABLE account (
+      id INTEGER PRIMARY KEY,
+      username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      salt BLOB NOT NULL,
+      digest BLOB NOT NULL
+    );
+    CREATE TABLE sessions (
+      token_hash TEXT PRIMARY KEY,
+      account_id INTEGER NOT NULL REFERENCES account(id),
+      expires INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE ledger (
+      id INTEGER PRIMARY KEY REFERENCES account(id),
+      revision INTEGER NOT NULL DEFAULT 0,
+      snapshot TEXT
+    );
+    CREATE TABLE operations (
+      account_id INTEGER NOT NULL REFERENCES account(id),
+      id TEXT NOT NULL,
+      fingerprint TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      PRIMARY KEY (account_id, id)
+    ) WITHOUT ROWID;
+    PRAGMA user_version = 1;
+  `);
+  const salt = Buffer.alloc(16, 2);
+  const digest = scryptSync(password, salt, 32, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 });
+  v1.prepare('INSERT INTO account VALUES (1, ?, ?, ?)').run(username, salt, digest);
+  v1.prepare('INSERT INTO ledger VALUES (1, 1, ?)').run(JSON.stringify(fixture));
+  v1.close();
+
+  activeStore = openStore(filename);
+  const login = await activeStore.login(username, password);
+  assert.equal(activeStore.readLedger(login.token, '1').revision, 1);
+
+  const thread = activeStore.createAiThread('1', { title: '  本月   消费\n分析  ' + '🎯'.repeat(50) });
+  assert.equal([...thread.title].length, 40);
+  activeStore.appendAiTurn('1', thread.id, {
+    question: '本月消费多少？',
+    answer: '一共 16.5。',
+    revision: 1,
+    asOf: '2026-12-25',
+  });
+  activeStore.appendAiTurn('1', thread.id, {
+    question: '讲个笑话',
+    answer: '仅限理财。',
+    refusalReason: 'off_topic',
+    revision: 1,
+    asOf: '2026-12-25',
+  });
+  activeStore.close();
+  activeStore = null;
+
+  const reopened = openStore(filename);
+  activeStore = reopened;
+  const threads = reopened.listAiThreads('1');
+  assert.equal(threads.length, 1);
+  assert.equal(threads[0].id, thread.id);
+  assert.equal(threads[0].messageCount, 4);
+  assert.deepEqual(reopened.listAiThreads('2'), []);
+  const detail = reopened.readAiThread('1', thread.id);
+  assert.equal(detail.messages.length, 4);
+  assert.equal(detail.messages[3].refusalReason, 'off_topic');
+  assert.equal(reopened.readAiThread('2', thread.id), null);
+  assert.equal(reopened.deleteAiThread('2', thread.id), false);
+
+  server = createSyncServer({ store: reopened, origin, aiProvider: {
+    gate: async () => '{"allowed":true,"reason":"finance"}',
+    async *stream() { yield { type: 'text', text: 'ok' }; },
+  } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/api/sync/v1`;
+  const req = (path, { method = 'GET', cookie, body } = {}) => {
+    const headers = { Origin: origin, 'X-Finance-Account': '1' };
+    if (cookie) headers.Cookie = cookie;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  };
+  const cookie = await signIn(req);
+  assert.equal((await req('/ai/jobs', {
+    method: 'POST', cookie, body: { message: 'hi', threadId: 'not-a-uuid' },
+  })).status, 400);
+  assert.equal((await req('/ai/threads?extra=1', { cookie })).status, 400);
+
+  const check = new DatabaseSync(filename, { readOnly: true });
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 2);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    check.close();
+  }
 });
 
 test('public health, session authentication, Origin enforcement and credential rotation', async (t) => {
@@ -582,7 +723,7 @@ test('legacy sync store migrates existing credentials, sessions, ledger and oper
   }
   const inspection = new DatabaseSync(filename, { readOnly: true });
   try {
-    assert.equal(inspection.prepare('PRAGMA user_version').get().user_version, 1);
+    assert.equal(inspection.prepare('PRAGMA user_version').get().user_version, 2);
     assert.deepEqual(inspection.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(inspection.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name LIKE 'legacy_%'").get().n, 0);
   } finally {

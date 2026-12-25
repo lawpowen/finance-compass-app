@@ -250,17 +250,22 @@ void main() {
       accountId: 'acc-1',
       message: '本月预算',
       timezone: 'Asia/Kuala_Lumpur',
+      threadId: 'thread-1',
     );
     final startReq = await queue.last.recorded.future;
     expect(startReq.method, 'POST');
     expect(
         startReq.uri.toString(), 'https://finance.example/api/sync/v1/ai/jobs');
     expect(startReq.headers['X-Finance-Account'], 'acc-1');
+    expect(jsonDecode(startReq.body!)['threadId'], 'thread-1');
     queue.last.response.complete(
-      _response('application/json', '{"jobId":"job-123","status":"running"}',
+      _response('application/json',
+          '{"jobId":"job-123","threadId":"thread-1","status":"running"}',
           status: 201),
     );
-    expect(await startFuture, 'job-123');
+    final started = await startFuture;
+    expect(started.jobId, 'job-123');
+    expect(started.threadId, 'thread-1');
 
     // 2. streamJob(after: 2) -> GET /api/sync/v1/ai/jobs/job-123/stream?after=2
     final eventsFuture = client
@@ -287,11 +292,12 @@ void main() {
         'https://finance.example/api/sync/v1/ai/jobs/latest');
     queue.last.response.complete(_response(
       'application/json',
-      '{"job":{"jobId":"job-123","question":"本月预算","status":"done","text":"结果","revision":5,"asOf":"2026-12-09","toolsUsed":[],"lastSeq":4}}',
+      '{"job":{"jobId":"job-123","threadId":"thread-1","question":"本月预算","status":"done","text":"结果","revision":5,"asOf":"2026-12-09","toolsUsed":[],"lastSeq":4}}',
     ));
     final snap = await latestFuture;
     expect(snap, isNotNull);
     expect(snap!.jobId, 'job-123');
+    expect(snap.threadId, 'thread-1');
     expect(snap.status, 'done');
     expect(snap.text, '结果');
     expect(snap.lastSeq, 4);
@@ -304,5 +310,44 @@ void main() {
         'https://finance.example/api/sync/v1/ai/jobs/job-123/cancel');
     queue.last.response.complete(_response('text/plain', '', status: 204));
     await cancelFuture;
+
+    // 5. listThreads -> GET /api/sync/v1/ai/threads
+    final listFuture = client.listThreads('acc-1');
+    final listReq = await queue.last.recorded.future;
+    expect(listReq.method, 'GET');
+    expect(listReq.uri.toString(),
+        'https://finance.example/api/sync/v1/ai/threads');
+    queue.last.response.complete(_response(
+      'application/json',
+      '{"threads":[{"id":"thread-1","title":"本月预算","createdAt":1000,"updatedAt":2000,"lastRevision":5,"lastAsOf":"2026-12-25","messageCount":2}]}',
+    ));
+    final threads = await listFuture;
+    expect(threads, hasLength(1));
+    expect(threads.first.id, 'thread-1');
+    expect(threads.first.messageCount, 2);
+
+    // 6. loadThread -> GET /api/sync/v1/ai/threads/thread-1
+    final loadFuture = client.loadThread('acc-1', 'thread-1');
+    final loadReq = await queue.last.recorded.future;
+    expect(loadReq.method, 'GET');
+    expect(loadReq.uri.toString(),
+        'https://finance.example/api/sync/v1/ai/threads/thread-1');
+    queue.last.response.complete(_response(
+      'application/json',
+      '{"thread":{"id":"thread-1","title":"本月预算","createdAt":1000,"updatedAt":2000,"lastRevision":5,"lastAsOf":"2026-12-25","messageCount":2},"messages":[{"id":1,"role":"user","content":"本月预算","refusalReason":null,"createdAt":1000},{"id":2,"role":"assistant","content":"结果","refusalReason":null,"createdAt":2000}]}',
+    ));
+    final detail = await loadFuture;
+    expect(detail, isNotNull);
+    expect(detail!.messages, hasLength(2));
+    expect(detail.messages.last.content, '结果');
+
+    // 7. deleteThread -> DELETE /api/sync/v1/ai/threads/thread-1
+    final deleteFuture = client.deleteThread('acc-1', 'thread-1');
+    final deleteReq = await queue.last.recorded.future;
+    expect(deleteReq.method, 'DELETE');
+    expect(deleteReq.uri.toString(),
+        'https://finance.example/api/sync/v1/ai/threads/thread-1');
+    queue.last.response.complete(_response('text/plain', '', status: 204));
+    expect(await deleteFuture, isTrue);
   });
 }

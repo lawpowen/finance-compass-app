@@ -35,9 +35,60 @@ class AiChatEvent {
   final List<String> toolsUsed;
 }
 
+class AiChatThreadSummary {
+  const AiChatThreadSummary({
+    required this.id,
+    required this.title,
+    required this.createdAt,
+    required this.updatedAt,
+    this.lastRevision,
+    this.lastAsOf,
+    this.messageCount = 0,
+  });
+
+  final String id;
+  final String title;
+  final int createdAt;
+  final int updatedAt;
+  final int? lastRevision;
+  final String? lastAsOf;
+  final int messageCount;
+}
+
+class AiChatSavedMessage {
+  const AiChatSavedMessage({
+    required this.id,
+    required this.role,
+    required this.content,
+    this.refusalReason,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String role;
+  final String content;
+  final String? refusalReason;
+  final int createdAt;
+}
+
+class AiChatThreadDetail {
+  const AiChatThreadDetail({required this.thread, required this.messages});
+
+  final AiChatThreadSummary thread;
+  final List<AiChatSavedMessage> messages;
+}
+
+class AiStartedJob {
+  const AiStartedJob({required this.jobId, this.threadId});
+
+  final String jobId;
+  final String? threadId;
+}
+
 class AiChatJobSnapshot {
   const AiChatJobSnapshot({
     required this.jobId,
+    this.threadId,
     required this.question,
     required this.status,
     this.statusText,
@@ -52,6 +103,7 @@ class AiChatJobSnapshot {
   });
 
   final String jobId;
+  final String? threadId;
   final String question;
   final String status;
   final String? statusText;
@@ -146,17 +198,24 @@ class AiChatClient {
     throw _invalidResponse;
   }
 
-  Future<String> startJob({
+  Future<AiStartedJob> startJob({
     required String accountId,
     required String message,
     List<Map<String, String>> history = const [],
     String? timezone,
+    String? threadId,
   }) async {
     if (_isClosed) throw _closed;
     final request = _openRequest();
     final abort = request.abort;
     _active.add(abort);
     try {
+      final payload = <String, Object?>{
+        'message': message,
+        'history': history,
+        'timezone': timezone ?? platform.localTimezone(),
+        if (threadId != null) 'threadId': threadId,
+      };
       final response = await request
           .send(
             'POST',
@@ -166,11 +225,7 @@ class AiChatClient {
               'Content-Type': 'application/json; charset=utf-8',
               'X-Finance-Account': accountId,
             },
-            jsonEncode({
-              'message': message,
-              'history': history,
-              'timezone': timezone ?? platform.localTimezone(),
-            }),
+            jsonEncode(payload),
           )
           .timeout(_statusTimeout);
       _checkStatus(response,
@@ -182,13 +237,128 @@ class AiChatClient {
       }
       final data = jsonDecode(utf8.decode(bytes));
       if (data case {'jobId': String jobId} when jobId.isNotEmpty) {
-        return jobId;
+        final returnedThread = data['threadId'];
+        return AiStartedJob(
+          jobId: jobId,
+          threadId: returnedThread is String && returnedThread.isNotEmpty
+              ? returnedThread
+              : null,
+        );
       }
       throw _invalidResponse;
     } on TimeoutException {
       throw _timeout;
     } on FormatException {
       throw _invalidResponse;
+    } on AiChatException {
+      rethrow;
+    } catch (_) {
+      throw _isClosed ? _closed : _network;
+    } finally {
+      if (_active.remove(abort)) abort();
+    }
+  }
+
+  Future<List<AiChatThreadSummary>> listThreads(String accountId) async {
+    if (_isClosed) throw _closed;
+    final request = _openRequest();
+    final abort = request.abort;
+    _active.add(abort);
+    try {
+      final response = await request.send(
+        'GET',
+        _baseUri.resolve('/api/sync/v1/ai/threads'),
+        {'Accept': 'application/json', 'X-Finance-Account': accountId},
+      ).timeout(_statusTimeout);
+      _checkResponse(response, 'application/json');
+      final bytes = <int>[];
+      await for (final chunk in response.body.timeout(_statusTimeout)) {
+        if (bytes.length + chunk.length > 128 * 1024) throw _invalidResponse;
+        bytes.addAll(chunk);
+      }
+      final data = jsonDecode(utf8.decode(bytes));
+      if (data case {'threads': List rawList}) {
+        return List<AiChatThreadSummary>.unmodifiable(
+          rawList.map(_parseThreadSummary),
+        );
+      }
+      throw _invalidResponse;
+    } on TimeoutException {
+      throw _timeout;
+    } on FormatException {
+      throw _invalidResponse;
+    } on AiChatException {
+      rethrow;
+    } catch (_) {
+      throw _isClosed ? _closed : _network;
+    } finally {
+      if (_active.remove(abort)) abort();
+    }
+  }
+
+  Future<AiChatThreadDetail?> loadThread(
+    String accountId,
+    String threadId,
+  ) async {
+    if (_isClosed) throw _closed;
+    final request = _openRequest();
+    final abort = request.abort;
+    _active.add(abort);
+    try {
+      final response = await request.send(
+        'GET',
+        _baseUri.resolve('/api/sync/v1/ai/threads/$threadId'),
+        {'Accept': 'application/json', 'X-Finance-Account': accountId},
+      ).timeout(_statusTimeout);
+      if (response.statusCode == 404) return null;
+      _checkResponse(response, 'application/json');
+      final bytes = <int>[];
+      await for (final chunk in response.body.timeout(_statusTimeout)) {
+        if (bytes.length + chunk.length > 2 * 1024 * 1024) {
+          throw _invalidResponse;
+        }
+        bytes.addAll(chunk);
+      }
+      final data = jsonDecode(utf8.decode(bytes));
+      if (data case {'thread': Object rawThread, 'messages': List rawMsgs}) {
+        return AiChatThreadDetail(
+          thread: _parseThreadSummary(rawThread),
+          messages: List<AiChatSavedMessage>.unmodifiable(
+            rawMsgs.map(_parseSavedMessage),
+          ),
+        );
+      }
+      throw _invalidResponse;
+    } on TimeoutException {
+      throw _timeout;
+    } on FormatException {
+      throw _invalidResponse;
+    } on AiChatException {
+      rethrow;
+    } catch (_) {
+      throw _isClosed ? _closed : _network;
+    } finally {
+      if (_active.remove(abort)) abort();
+    }
+  }
+
+  Future<bool> deleteThread(String accountId, String threadId) async {
+    if (_isClosed) throw _closed;
+    final request = _openRequest();
+    final abort = request.abort;
+    _active.add(abort);
+    try {
+      final response = await request.send(
+        'DELETE',
+        _baseUri.resolve('/api/sync/v1/ai/threads/$threadId'),
+        {'X-Finance-Account': accountId},
+      ).timeout(_statusTimeout);
+      if (response.statusCode == 404) return false;
+      if (response.statusCode == 204) return true;
+      _checkStatus(response, expectedStatus: 204, expectedType: 'text/plain');
+      return true;
+    } on TimeoutException {
+      throw _timeout;
     } on AiChatException {
       rethrow;
     } catch (_) {
@@ -315,6 +485,7 @@ class AiChatClient {
             : const <String>[];
         return AiChatJobSnapshot(
           jobId: jobId,
+          threadId: rawJob['threadId'] as String?,
           question: question,
           status: status,
           statusText: rawJob['statusText'] as String?,
@@ -415,6 +586,48 @@ class AiChatClient {
     }
     _active.clear();
   }
+}
+
+AiChatThreadSummary _parseThreadSummary(Object? raw) {
+  if (raw
+      case {
+        'id': String id,
+        'title': String title,
+        'createdAt': int createdAt,
+        'updatedAt': int updatedAt,
+      }) {
+    final map = raw as Map<String, dynamic>;
+    return AiChatThreadSummary(
+      id: id,
+      title: title,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      lastRevision: map['lastRevision'] as int?,
+      lastAsOf: map['lastAsOf'] as String?,
+      messageCount: (map['messageCount'] as int?) ?? 0,
+    );
+  }
+  throw _invalidResponse;
+}
+
+AiChatSavedMessage _parseSavedMessage(Object? raw) {
+  if (raw
+      case {
+        'id': int id,
+        'role': String role,
+        'content': String content,
+        'createdAt': int createdAt,
+      } when role == 'user' || role == 'assistant') {
+    final map = raw as Map<String, dynamic>;
+    return AiChatSavedMessage(
+      id: id,
+      role: role,
+      content: content,
+      refusalReason: map['refusalReason'] as String?,
+      createdAt: createdAt,
+    );
+  }
+  throw _invalidResponse;
 }
 
 void _checkResponse(AiChatResponse response, String expectedType) =>

@@ -1,3 +1,4 @@
+import 'package:finance_app/src/core/ai/ai_chat_client.dart';
 import 'package:finance_app/src/core/data/finance_repository.dart';
 import 'package:finance_app/src/core/providers/ai_chat_provider.dart';
 import 'package:finance_app/src/core/settings/app_theme_style.dart';
@@ -17,6 +18,9 @@ class _StubChat extends AiChatController {
           const AiChatState(availability: AiChatAvailability.ready)]);
   final AiChatState initial;
   final sent = <String>[];
+  final selectedThreads = <String>[];
+  final deletedThreads = <String>[];
+  int newThreads = 0;
   int stops = 0;
 
   @override
@@ -67,6 +71,43 @@ class _StubChat extends AiChatController {
 
   @override
   void clear() => state = initial;
+
+  @override
+  Future<void> selectThread(String threadId) async {
+    selectedThreads.add(threadId);
+    state = AiChatState(
+      availability: AiChatAvailability.ready,
+      activeThreadId: threadId,
+      threads: state.threads,
+      messages: const [
+        AiChatMessage(role: AiChatRole.user, text: '历史问题'),
+        AiChatMessage(role: AiChatRole.assistant, text: '历史回答'),
+      ],
+    );
+  }
+
+  @override
+  void startNewThread() {
+    newThreads++;
+    state = AiChatState(
+      availability: AiChatAvailability.ready,
+      threads: state.threads,
+    );
+  }
+
+  @override
+  Future<void> deleteThread(String threadId) async {
+    deletedThreads.add(threadId);
+    state = AiChatState(
+      availability: AiChatAvailability.ready,
+      activeThreadId: state.activeThreadId == threadId ? null : state.activeThreadId,
+      threads: state.threads.where((t) => t.id != threadId).toList(),
+      messages: state.activeThreadId == threadId ? const [] : state.messages,
+    );
+  }
+
+  @override
+  Future<void> refreshThreads() async {}
 }
 
 void _viewport(WidgetTester tester, Size size) {
@@ -264,6 +305,55 @@ void main() {
     await tester.tap(find.text('跳至最新'));
     await tester.pumpAndSettle();
     expect(position.extentAfter, 0);
+  });
+
+  testWidgets('历史对话抽屉支持切换、删除和新建对话', (tester) async {
+    _viewport(tester, const Size(390, 844));
+    final stub = _StubChat(AiChatState(
+      availability: AiChatAvailability.ready,
+      activeThreadId: 't-1',
+      messages: const [
+        AiChatMessage(role: AiChatRole.user, text: '当前问题'),
+      ],
+      threads: [
+        AiChatThreadSummary(
+          id: 't-1',
+          title: '本月餐饮分析',
+          createdAt: 1735000000000,
+          updatedAt: 1735000600000,
+          messageCount: 2,
+        ),
+        AiChatThreadSummary(
+          id: 't-2',
+          title: '信用卡账单总结',
+          createdAt: 1734900000000,
+          updatedAt: 1734900600000,
+          messageCount: 4,
+        ),
+      ],
+    ));
+    await _mount(tester, stub);
+    await tester.tap(find.byTooltip('历史对话'));
+    await tester.pumpAndSettle();
+    expect(find.text('本月餐饮分析'), findsOneWidget);
+    expect(find.text('信用卡账单总结'), findsOneWidget);
+
+    await tester.tap(find.text('信用卡账单总结'));
+    await tester.pumpAndSettle();
+    expect(stub.selectedThreads, ['t-2']);
+    expect(find.text('历史回答'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('新建对话'));
+    await tester.pumpAndSettle();
+    expect(stub.newThreads, 1);
+    expect(find.byType(ActionChip), findsNWidgets(4));
+
+    await tester.tap(find.byTooltip('历史对话'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('删除对话').first);
+    await tester.pumpAndSettle();
+    expect(stub.deletedThreads, ['t-1']);
+    expect(find.text('本月餐饮分析'), findsNothing);
   });
 
   for (final (availability, notice) in [

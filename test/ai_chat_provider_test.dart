@@ -414,15 +414,123 @@ void main() {
     expect(st.generating, isFalse);
     expect(st.revision, 11);
   });
+
+  test(
+      'cold start restores most recent persisted thread with history context, supports switching, new thread, and delete',
+      () async {
+    final t1 = AiChatThreadSummary(
+      id: 'thread-1',
+      title: '本月餐饮',
+      createdAt: 1000,
+      updatedAt: 2000,
+      lastRevision: 12,
+      lastAsOf: '2026-12-25',
+      messageCount: 4,
+    );
+    final t2 = AiChatThreadSummary(
+      id: 'thread-2',
+      title: '上月贷款',
+      createdAt: 500,
+      updatedAt: 1500,
+      lastRevision: 9,
+      lastAsOf: '2026-11-30',
+      messageCount: 2,
+    );
+    final bgClient = _BgClient(
+      threads: [t1, t2],
+      details: {
+        'thread-1': AiChatThreadDetail(thread: t1, messages: const [
+          AiChatSavedMessage(
+              id: 1, role: 'user', content: '餐饮花了多少？', createdAt: 1000),
+          AiChatSavedMessage(
+              id: 2, role: 'assistant', content: '共 300 元。', createdAt: 1001),
+          AiChatSavedMessage(
+              id: 3, role: 'user', content: '讲笑话', createdAt: 1002),
+          AiChatSavedMessage(
+              id: 4,
+              role: 'assistant',
+              content: '仅限理财。',
+              refusalReason: 'off_topic',
+              createdAt: 1003),
+        ]),
+        'thread-2': AiChatThreadDetail(thread: t2, messages: const [
+          AiChatSavedMessage(
+              id: 5, role: 'user', content: '贷款余额？', createdAt: 1500),
+          AiChatSavedMessage(
+              id: 6, role: 'assistant', content: '余额 5000。', createdAt: 1501),
+        ]),
+      },
+    );
+    final bgContainer = ProviderContainer(overrides: [
+      ledgerSyncSessionProvider.overrideWithValue(session),
+      aiChatClientFactoryProvider.overrideWithValue((_) => bgClient),
+    ]);
+    addTearDown(bgContainer.dispose);
+    bgContainer.read(aiChatProvider);
+    await _tick();
+    await _tick();
+    await _tick();
+
+    final restored = bgContainer.read(aiChatProvider);
+    expect(restored.activeThreadId, 'thread-1');
+    expect(restored.threads.map((t) => t.id), ['thread-1', 'thread-2']);
+    expect(restored.messages, hasLength(4));
+    expect(restored.revision, 12);
+
+    // Follow-up reuses thread-1 and includes only intact non-refused turns in history.
+    final followUp = bgContainer.read(aiChatProvider.notifier).send('还有预算吗？');
+    await _tick();
+    expect(bgClient.startedThreadIds.last, 'thread-1');
+    expect(bgClient.startedHistories.last, [
+      {'role': 'user', 'content': '餐饮花了多少？'},
+      {'role': 'assistant', 'content': '共 300 元。'},
+    ]);
+    bgClient.streams.last.add(const AiChatEvent(AiChatEventType.delta,
+        seq: 1, text: '还剩 200。'));
+    bgClient.streams.last.add(const AiChatEvent(AiChatEventType.done,
+        seq: 2, revision: 13, asOf: '2026-12-25'));
+    await followUp;
+
+    // Switch to thread-2 replaces messages, revision, and history context.
+    await bgContainer.read(aiChatProvider.notifier).selectThread('thread-2');
+    final switched = bgContainer.read(aiChatProvider);
+    expect(switched.activeThreadId, 'thread-2');
+    expect(switched.messages, hasLength(2));
+    expect(switched.messages.last.text, '余额 5000。');
+    expect(switched.revision, 9);
+
+    // Start new thread clears activeThreadId and history while keeping thread list.
+    bgContainer.read(aiChatProvider.notifier).startNewThread();
+    final fresh = bgContainer.read(aiChatProvider);
+    expect(fresh.activeThreadId, isNull);
+    expect(fresh.messages, isEmpty);
+    expect(fresh.revision, isNull);
+    expect(fresh.threads, hasLength(2));
+
+    // Delete thread-2 calls server DELETE and removes it from state.
+    await bgContainer.read(aiChatProvider.notifier).deleteThread('thread-2');
+    expect(bgClient.deletedThreadIds, ['thread-2']);
+    expect(bgContainer.read(aiChatProvider).threads.map((t) => t.id),
+        ['thread-1']);
+  });
 }
 
 class _BgClient extends AiChatClient {
-  _BgClient({this.latest}) : super(supportsBackgroundJobs: true);
+  _BgClient({
+    this.latest,
+    this.threads = const [],
+    this.details = const {},
+  }) : super(supportsBackgroundJobs: true);
 
   final AiChatJobSnapshot? latest;
+  final List<AiChatThreadSummary> threads;
+  final Map<String, AiChatThreadDetail> details;
   final startedQuestions = <String>[];
+  final startedThreadIds = <String?>[];
+  final startedHistories = <List<Map<String, String>>>[];
   final streamAfters = <int>[];
   final canceledJobIds = <String>[];
+  final deletedThreadIds = <String>[];
   final streams = <StreamController<AiChatEvent>>[];
 
   @override
@@ -433,14 +541,37 @@ class _BgClient extends AiChatClient {
   Future<AiChatJobSnapshot?> latestJob(String accountId) async => latest;
 
   @override
-  Future<String> startJob({
+  Future<List<AiChatThreadSummary>> listThreads(String accountId) async =>
+      threads;
+
+  @override
+  Future<AiChatThreadDetail?> loadThread(
+    String accountId,
+    String threadId,
+  ) async =>
+      details[threadId];
+
+  @override
+  Future<bool> deleteThread(String accountId, String threadId) async {
+    deletedThreadIds.add(threadId);
+    return true;
+  }
+
+  @override
+  Future<AiStartedJob> startJob({
     required String accountId,
     required String message,
     List<Map<String, String>> history = const [],
     String? timezone,
+    String? threadId,
   }) async {
     startedQuestions.add(message);
-    return 'job-${startedQuestions.length}';
+    startedThreadIds.add(threadId);
+    startedHistories.add(history);
+    return AiStartedJob(
+      jobId: 'job-${startedQuestions.length}',
+      threadId: threadId ?? 'thread-auto-${startedQuestions.length}',
+    );
   }
 
   @override

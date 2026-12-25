@@ -26,6 +26,8 @@ class AiChatState {
   const AiChatState({
     this.availability = AiChatAvailability.offline,
     this.messages = const [],
+    this.threads = const [],
+    this.activeThreadId,
     this.generating = false,
     this.statusText,
     this.errorText,
@@ -36,6 +38,8 @@ class AiChatState {
 
   final AiChatAvailability availability;
   final List<AiChatMessage> messages;
+  final List<AiChatThreadSummary> threads;
+  final String? activeThreadId;
   final bool generating;
   final String? statusText;
   final String? errorText;
@@ -46,6 +50,9 @@ class AiChatState {
   AiChatState _update({
     AiChatAvailability? availability,
     List<AiChatMessage>? messages,
+    List<AiChatThreadSummary>? threads,
+    String? activeThreadId,
+    bool clearActiveThread = false,
     bool? generating,
     String? statusText,
     String? errorText,
@@ -53,17 +60,21 @@ class AiChatState {
     bool? hasPending,
     int? revision,
     String? asOf,
+    bool clearMeta = false,
   }) =>
       AiChatState(
         availability: availability ?? this.availability,
         messages:
             messages == null ? this.messages : List.unmodifiable(messages),
+        threads: threads == null ? this.threads : List.unmodifiable(threads),
+        activeThreadId:
+            clearActiveThread ? null : (activeThreadId ?? this.activeThreadId),
         generating: generating ?? this.generating,
         statusText: statusText ?? (clearFeedback ? null : this.statusText),
         errorText: errorText ?? (clearFeedback ? null : this.errorText),
         hasPending: hasPending ?? this.hasPending,
-        revision: revision ?? this.revision,
-        asOf: asOf ?? this.asOf,
+        revision: clearMeta ? revision : (revision ?? this.revision),
+        asOf: clearMeta ? asOf : (asOf ?? this.asOf),
       );
 }
 
@@ -83,6 +94,7 @@ class AiChatController extends Notifier<AiChatState> {
   AiChatClient? _client;
   _ChatRequest? _active;
   int _statusAttempt = 0;
+  int _viewEpoch = 0;
   bool _expired = false;
   final _completedTurns = <({String question, String answer})>[];
 
@@ -162,6 +174,7 @@ class AiChatController extends Notifier<AiChatState> {
       if (status.enabled &&
           client.supportsBackgroundJobs &&
           state.messages.isEmpty &&
+          state.activeThreadId == null &&
           _active == null) {
         unawaited(_recoverLatestJob(session, client));
       }
@@ -230,23 +243,28 @@ class AiChatController extends Notifier<AiChatState> {
       state = state._update(
           hasPending: session.hasPending, statusText: '正在读取已同步账本…');
       if (client.supportsBackgroundJobs) {
-        final jobId = await client.startJob(
+        final started = await client.startJob(
           accountId: session.accountId,
           message: question,
           history: _historyFor(question),
+          threadId: state.activeThreadId,
         );
         if (!identical(_active, request)) {
-          unawaited(
-              client.cancelJob(accountId: session.accountId, jobId: jobId));
+          unawaited(client.cancelJob(
+              accountId: session.accountId, jobId: started.jobId));
           return;
         }
-        request.jobId = jobId;
+        request.jobId = started.jobId;
+        if (started.threadId != null &&
+            started.threadId != state.activeThreadId) {
+          state = state._update(activeThreadId: started.threadId);
+        }
         await _consumeJobStream(
           session: session,
           client: client,
           request: request,
           question: question,
-          jobId: jobId,
+          jobId: started.jobId,
         );
         return;
       }
@@ -314,6 +332,9 @@ class AiChatController extends Notifier<AiChatState> {
             clearFeedback: true,
             revision: event.revision,
             asOf: event.asOf);
+        if (_client?.supportsBackgroundJobs == true) {
+          unawaited(refreshThreads());
+        }
       case AiChatEventType.error:
         if (!_handleAuthError(
             AiChatException(event.code ?? '', event.text), session)) {
@@ -405,8 +426,144 @@ class AiChatController extends Notifier<AiChatState> {
       return;
     }
     if (state.availability == AiChatAvailability.ready &&
-        state.messages.isEmpty) {
+        state.messages.isEmpty &&
+        state.activeThreadId == null) {
       unawaited(_recoverLatestJob(session, client));
+    }
+  }
+
+  List<AiChatMessage> _mapSavedMessages(List<AiChatSavedMessage> saved) => [
+        for (final msg in saved)
+          AiChatMessage(
+            role: msg.role == 'user' ? AiChatRole.user : AiChatRole.assistant,
+            text: msg.content,
+            refusalReason: msg.refusalReason,
+          ),
+      ];
+
+  void _rebuildCompletedTurns(List<AiChatMessage> messages) {
+    _completedTurns.clear();
+    for (var i = 0; i + 1 < messages.length; i += 2) {
+      final user = messages[i];
+      final assistant = messages[i + 1];
+      if (user.role != AiChatRole.user ||
+          assistant.role != AiChatRole.assistant) {
+        continue;
+      }
+      if (assistant.refusalReason != null) continue;
+      final answer =
+          String.fromCharCodes(assistant.text.trim().runes.take(1500)).trim();
+      if (answer.isEmpty || _invalidControls.hasMatch(answer)) continue;
+      _completedTurns.add((question: user.text, answer: answer));
+    }
+    if (_completedTurns.length > 8) {
+      _completedTurns.removeRange(0, _completedTurns.length - 8);
+    }
+  }
+
+  Future<void> refreshThreads() async {
+    final session = _session;
+    final client = _client;
+    if (session == null || client == null || !client.supportsBackgroundJobs) {
+      return;
+    }
+    try {
+      final threads = await client.listThreads(session.accountId);
+      if (!identical(_session, session) || !identical(_client, client)) return;
+      state = state._update(threads: threads);
+    } catch (error) {
+      _handleAuthError(error, session);
+    }
+  }
+
+  Future<void> selectThread(String threadId) async {
+    final session = _session;
+    final client = _client;
+    if (session == null || client == null || !client.supportsBackgroundJobs) {
+      return;
+    }
+    final epoch = ++_viewEpoch;
+    _finishRequest(cancelServerJob: false);
+    state = state._update(
+      generating: false,
+      clearFeedback: true,
+      statusText: '正在加载对话…',
+    );
+    try {
+      final detail = await client.loadThread(session.accountId, threadId);
+      if (epoch != _viewEpoch ||
+          !identical(_session, session) ||
+          !identical(_client, client)) {
+        return;
+      }
+      if (detail == null) {
+        state = state._update(
+          clearFeedback: true,
+          errorText: '该对话已不存在或已删除。',
+        );
+        unawaited(refreshThreads());
+        return;
+      }
+      final messages = _mapSavedMessages(detail.messages);
+      _rebuildCompletedTurns(messages);
+      state = state._update(
+        activeThreadId: detail.thread.id,
+        messages: messages,
+        generating: false,
+        clearFeedback: true,
+        clearMeta: true,
+        revision: detail.thread.lastRevision,
+        asOf: detail.thread.lastAsOf,
+      );
+    } catch (error) {
+      if (epoch != _viewEpoch || _handleAuthError(error, session)) return;
+      state = state._update(
+        clearFeedback: true,
+        errorText: '无法加载历史对话，请重试。',
+      );
+    }
+  }
+
+  void startNewThread() {
+    _viewEpoch++;
+    _finishRequest(cancelServerJob: true);
+    _completedTurns.clear();
+    state = state._update(
+      clearActiveThread: true,
+      messages: const [],
+      generating: false,
+      clearFeedback: true,
+      clearMeta: true,
+    );
+  }
+
+  Future<void> deleteThread(String threadId) async {
+    final session = _session;
+    final client = _client;
+    if (session == null || client == null || !client.supportsBackgroundJobs) {
+      return;
+    }
+    try {
+      await client.deleteThread(session.accountId, threadId);
+      if (!identical(_session, session) || !identical(_client, client)) return;
+      final remaining = state.threads.where((t) => t.id != threadId).toList();
+      if (state.activeThreadId == threadId) {
+        _viewEpoch++;
+        _finishRequest(cancelServerJob: true);
+        _completedTurns.clear();
+        state = state._update(
+          threads: remaining,
+          clearActiveThread: true,
+          messages: const [],
+          generating: false,
+          clearFeedback: true,
+          clearMeta: true,
+        );
+      } else {
+        state = state._update(threads: remaining);
+      }
+    } catch (error) {
+      _handleAuthError(error, session);
     }
   }
 
@@ -414,22 +571,56 @@ class AiChatController extends Notifier<AiChatState> {
     LedgerSyncSession session,
     AiChatClient client,
   ) async {
+    final epoch = _viewEpoch;
     try {
-      final job = await client.latestJob(session.accountId);
-      if (job == null ||
+      final results = await Future.wait<Object?>([
+        client
+            .listThreads(session.accountId)
+            .catchError((Object _) => const <AiChatThreadSummary>[]),
+        client
+            .latestJob(session.accountId)
+            .catchError((Object _) => null),
+      ]);
+      if (epoch != _viewEpoch ||
           !identical(_session, session) ||
-          !identical(_client, client) ||
-          _active != null ||
-          state.messages.isNotEmpty) {
+          !identical(_client, client)) {
         return;
       }
-      if (job.status == 'running') {
+      final threads = results[0] as List<AiChatThreadSummary>;
+      final job = results[1] as AiChatJobSnapshot?;
+      if (threads.isNotEmpty) {
+        state = state._update(threads: threads);
+      }
+      if (_active != null ||
+          state.messages.isNotEmpty ||
+          state.activeThreadId != null) {
+        return;
+      }
+      if (job != null && job.status == 'running') {
+        var priorMessages = const <AiChatMessage>[];
+        if (job.threadId != null) {
+          final detail = await client
+              .loadThread(session.accountId, job.threadId!)
+              .catchError((Object _) => null);
+          if (epoch != _viewEpoch ||
+              !identical(_session, session) ||
+              !identical(_client, client) ||
+              _active != null) {
+            return;
+          }
+          if (detail != null) {
+            priorMessages = _mapSavedMessages(detail.messages);
+            _rebuildCompletedTurns(priorMessages);
+          }
+        }
         final request = _ChatRequest()
           ..jobId = job.jobId
           ..lastSeq = job.lastSeq;
         _active = request;
         state = state._update(
+          activeThreadId: job.threadId,
           messages: [
+            ...priorMessages,
             AiChatMessage(role: AiChatRole.user, text: job.question),
             AiChatMessage(
               role: AiChatRole.assistant,
@@ -448,7 +639,35 @@ class AiChatController extends Notifier<AiChatState> {
           question: job.question,
           jobId: job.jobId,
         );
-      } else if (job.status == 'done' || job.status == 'refused') {
+        return;
+      }
+      if (threads.isNotEmpty) {
+        final detail = await client
+            .loadThread(session.accountId, threads.first.id)
+            .catchError((Object _) => null);
+        if (epoch != _viewEpoch ||
+            !identical(_session, session) ||
+            !identical(_client, client) ||
+            _active != null ||
+            state.messages.isNotEmpty) {
+          return;
+        }
+        if (detail != null) {
+          final messages = _mapSavedMessages(detail.messages);
+          _rebuildCompletedTurns(messages);
+          state = state._update(
+            activeThreadId: detail.thread.id,
+            messages: messages,
+            generating: false,
+            clearFeedback: true,
+            clearMeta: true,
+            revision: detail.thread.lastRevision,
+            asOf: detail.thread.lastAsOf,
+          );
+          return;
+        }
+      }
+      if (job != null && (job.status == 'done' || job.status == 'refused')) {
         final answer =
             String.fromCharCodes(job.text.trim().runes.take(1500)).trim();
         if (job.status == 'done' &&
@@ -459,6 +678,7 @@ class AiChatController extends Notifier<AiChatState> {
           if (_completedTurns.length > 8) _completedTurns.removeAt(0);
         }
         state = state._update(
+          activeThreadId: job.threadId,
           messages: [
             AiChatMessage(role: AiChatRole.user, text: job.question),
             AiChatMessage(
@@ -537,14 +757,30 @@ class AiChatController extends Notifier<AiChatState> {
   }
 
   void clear() {
+    final activeThread = state.activeThreadId;
+    final session = _session;
+    final client = _client;
+    _viewEpoch++;
     _finishRequest(cancelServerJob: true);
     _completedTurns.clear();
+    final remaining = activeThread == null
+        ? state.threads
+        : state.threads.where((t) => t.id != activeThread).toList();
     state = AiChatState(
         availability: state.availability,
+        threads: List.unmodifiable(remaining),
         hasPending: state.hasPending,
         errorText: state.availability == AiChatAvailability.unavailable
             ? state.errorText
             : null);
+    if (activeThread != null &&
+        session != null &&
+        client != null &&
+        client.supportsBackgroundJobs) {
+      unawaited(client
+          .deleteThread(session.accountId, activeThread)
+          .catchError((Object _) => false));
+    }
   }
 }
 

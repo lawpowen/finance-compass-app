@@ -229,6 +229,7 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
   function snapshotJob(job) {
     return {
       jobId: job.id,
+      threadId: job.threadId ?? null,
       question: job.question,
       status: job.status,
       statusText: job.statusText,
@@ -243,7 +244,7 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
     };
   }
 
-  function startBackgroundJob({ accountId, sessionToken, input, provider, release }) {
+  function startBackgroundJob({ accountId, sessionToken, threadId = null, input, provider, release }) {
     sweepJobs();
     const prev = jobsByAccount.get(accountId);
     if (prev && prev.status !== 'running') {
@@ -254,6 +255,7 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
       id: randomUUID(),
       accountId,
       sessionToken,
+      threadId,
       question: input.message,
       status: 'running',
       statusText: '正在核对问题范围…',
@@ -292,6 +294,19 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
         job.revision = data.revision ?? null;
         job.asOf = data.asOf ?? null;
         job.toolsUsed = Array.isArray(data.toolsUsed) ? data.toolsUsed : [];
+        if (job.threadId && store.appendAiTurn) {
+          try {
+            store.appendAiTurn(job.accountId, job.threadId, {
+              question: job.question,
+              answer: job.text,
+              refusalReason: job.refusalReason,
+              revision: job.revision,
+              asOf: job.asOf,
+            });
+          } catch (error) {
+            onError(error);
+          }
+        }
       } else if (type === 'error') {
         if (job.status === 'running') job.status = data.code === 'ai_stopped' ? 'stopped' : 'error';
         job.statusText = null;
@@ -356,7 +371,7 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
       }
     })();
 
-    return { jobId: job.id, status: 'running' };
+    return { jobId: job.id, threadId: job.threadId ?? null, status: 'running' };
   }
 
   function cancelJobsForSession(sessionToken) {
@@ -491,6 +506,12 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
         release();
       }
     },
+    [`GET ${api}/ai/threads`](request, response) {
+      const accountId = authorizeAccount(request);
+      if (request.url.includes('?')) throw new HttpError(400, 'invalid_ai_request');
+      const threads = store.listAiThreads ? store.listAiThreads(accountId, { limit: 50 }) : [];
+      send(response, 200, { threads });
+    },
     [`GET ${api}/ai/jobs/latest`](request, response) {
       const accountId = authorizeAccount(request);
       if (request.url.includes('?')) throw new HttpError(400, 'invalid_ai_request');
@@ -504,15 +525,40 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
       if (!aiProvider) throw new HttpError(503, 'ai_unavailable');
       const raw = await jsonBody(request, 32 * 1024);
       authorizeAccount(request);
+      let requestedThreadId = null;
+      let chatRaw = raw;
+      if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'threadId')) {
+        const candidate = raw.threadId;
+        if (candidate !== undefined && candidate !== null) {
+          if (typeof candidate !== 'string' || !jobIdPattern.test(candidate)) {
+            throw new HttpError(400, 'invalid_ai_request');
+          }
+          requestedThreadId = candidate;
+        }
+        chatRaw = { ...raw };
+        delete chatRaw.threadId;
+      }
       let input;
       try {
-        input = validateChatBody(raw);
+        input = validateChatBody(chatRaw);
       } catch {
         throw new HttpError(400, 'invalid_ai_request');
       }
+      if (requestedThreadId !== null && store.readAiThread && !store.readAiThread(accountId, requestedThreadId)) {
+        throw new HttpError(404, 'not_found');
+      }
       const release = admitChat(accountId, clientAddress(request));
+      let activeThreadId = requestedThreadId;
+      if (activeThreadId === null && store.createAiThread) {
+        try {
+          activeThreadId = store.createAiThread(accountId, { title: input.message }).id;
+        } catch (error) {
+          release();
+          throw error;
+        }
+      }
       const created = startBackgroundJob({
-        accountId, sessionToken: getSession(request), input, provider: aiProvider, release,
+        accountId, sessionToken: getSession(request), threadId: activeThreadId, input, provider: aiProvider, release,
       });
       send(response, 201, created);
     },
@@ -579,12 +625,35 @@ export function createSyncServer({ store, origin, push, aiProvider = null, allow
         ? path.match(/^\/api\/sync\/v1\/ai\/jobs\/([0-9a-f-]{36})\/stream$/) : null;
       const jobCancelMatch = !handler && request.method === 'POST'
         ? path.match(/^\/api\/sync\/v1\/ai\/jobs\/([0-9a-f-]{36})\/cancel$/) : null;
-      if (!handler && !jobStreamMatch && !jobCancelMatch) throw new HttpError(404, 'not_found');
+      const threadMatch = !handler && (request.method === 'GET' || request.method === 'DELETE')
+        ? path.match(/^\/api\/sync\/v1\/ai\/threads\/([0-9a-f-]{36})$/) : null;
+      if (!handler && !jobStreamMatch && !jobCancelMatch && !threadMatch) throw new HttpError(404, 'not_found');
       if (request.method !== 'GET' && request.headers.origin !== origin) {
         throw new HttpError(403, 'origin_rejected');
       }
       if (handler) {
         await handler(request, response);
+      } else if (threadMatch) {
+        const accountId = authorizeAccount(request);
+        if (query) throw new HttpError(400, 'invalid_ai_request');
+        const threadId = threadMatch[1];
+        if (!jobIdPattern.test(threadId)) throw new HttpError(400, 'invalid_ai_request');
+        if (request.method === 'GET') {
+          const detail = store.readAiThread ? store.readAiThread(accountId, threadId) : null;
+          if (!detail) throw new HttpError(404, 'not_found');
+          send(response, 200, detail);
+        } else {
+          const deleted = store.deleteAiThread ? store.deleteAiThread(accountId, threadId) : false;
+          if (!deleted) throw new HttpError(404, 'not_found');
+          sweepJobs();
+          const active = jobsByAccount.get(accountId);
+          if (active && active.threadId === threadId) {
+            if (active.status === 'running') active.controller.abort(new Error('user_stopped'));
+            jobsByAccount.delete(accountId);
+            jobsById.delete(active.id);
+          }
+          send(response, 204);
+        }
       } else if (jobStreamMatch) {
         const accountId = authorizeAccount(request);
         let after = 0;
@@ -634,11 +703,20 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     reminderEvents,
     onError: (code, status) => console.error('Finance push failed:', code, Number.isInteger(status) ? status : ''),
   });
+  const aiProvider = createAiProvider();
+  const configuredAiProvider = process.env.FINANCE_AI_PROVIDER?.trim();
+  if (!aiProvider && (configuredAiProvider === 'agy_hydrogen' || configuredAiProvider === 'codex_terra')) {
+    console.warn(
+      `Warning: FINANCE_AI_PROVIDER=${configuredAiProvider} is configured but AI provider failed to initialize. ` +
+      'Verify the matching compose overlay (e.g. deploy/sync/compose.agy.yml or deploy/sync/homelab-compose.sh) ' +
+      'and socket environment variables are attached.',
+    );
+  }
   const server = createSyncServer({
     store,
     origin,
     push,
-    aiProvider: createAiProvider(),
+    aiProvider,
     allowLoopbackOrigin: process.env.FINANCE_SYNC_ALLOW_INSECURE_LOOPBACK === '1',
     onError: (error) => console.error('Finance sync request failed:', error.code || error.name),
   });

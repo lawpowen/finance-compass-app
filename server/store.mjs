@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,7 +8,10 @@ const derivePassword = promisify(scrypt);
 const scryptOptions = { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
 const dummySalt = randomBytes(16);
 const dummyDigest = randomBytes(32);
-const schemaVersion = 1;
+const schemaVersion = 2;
+const maxAiThreadsPerAccount = 50;
+const maxAiMessagesPerThread = 200;
+const aiThreadIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const sessionLifetime = 7 * 24 * 60 * 60;
 
 export function databasePath() {
@@ -45,70 +48,98 @@ function migrate(database) {
   transaction(database, 'BEGIN IMMEDIATE', () => {
     const { user_version: version } = database.prepare('PRAGMA user_version').get();
     if (version === schemaVersion) return;
-    if (version !== 0) throw new Error('Unsupported sync database schema version.');
-    const legacy = database.prepare(
-      "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'account'",
-    ).get();
-    if (legacy) {
-      database.exec(`
-        ALTER TABLE account RENAME TO legacy_account;
-        ALTER TABLE sessions RENAME TO legacy_sessions;
-        ALTER TABLE ledger RENAME TO legacy_ledger;
-        ALTER TABLE operations RENAME TO legacy_operations;
-      `);
+    if (version < 0 || version > schemaVersion) {
+      throw new Error('Unsupported sync database schema version.');
     }
-    database.exec(`
-      CREATE TABLE account (
-        id INTEGER PRIMARY KEY,
-        username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-        salt BLOB NOT NULL,
-        digest BLOB NOT NULL
-      );
-      CREATE TABLE sessions (
-        token_hash TEXT PRIMARY KEY,
-        account_id INTEGER NOT NULL REFERENCES account(id),
-        expires INTEGER NOT NULL
-      ) WITHOUT ROWID;
-      CREATE INDEX sessions_account ON sessions(account_id);
-      CREATE INDEX sessions_expires ON sessions(expires);
-      CREATE TABLE ledger (
-        id INTEGER PRIMARY KEY REFERENCES account(id),
-        revision INTEGER NOT NULL DEFAULT 0,
-        snapshot TEXT
-      );
-      CREATE TABLE operations (
-        account_id INTEGER NOT NULL REFERENCES account(id),
-        id TEXT NOT NULL,
-        fingerprint TEXT NOT NULL,
-        revision INTEGER NOT NULL,
-        PRIMARY KEY (account_id, id)
-      ) WITHOUT ROWID;
-    `);
-    if (legacy) {
-      const owner = database.prepare('SELECT id FROM legacy_account WHERE id = 1').get();
-      if (owner) {
+    if (version === 0) {
+      const legacy = database.prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'account'",
+      ).get();
+      if (legacy) {
         database.exec(`
-          INSERT INTO account SELECT id, username, salt, digest FROM legacy_account;
-          INSERT INTO ledger SELECT id, revision, snapshot FROM legacy_ledger;
-          INSERT INTO sessions SELECT token_hash, 1, expires FROM legacy_sessions;
-          INSERT INTO operations SELECT 1, id, fingerprint, revision FROM legacy_operations;
+          ALTER TABLE account RENAME TO legacy_account;
+          ALTER TABLE sessions RENAME TO legacy_sessions;
+          ALTER TABLE ledger RENAME TO legacy_ledger;
+          ALTER TABLE operations RENAME TO legacy_operations;
         `);
-        if (!database.prepare('SELECT 1 FROM ledger WHERE id = 1').get()) {
-          throw new Error('The previous account is missing its ledger.');
-        }
-      } else {
-        const hasOwnerlessData = database.prepare(`
-          SELECT EXISTS(SELECT 1 FROM legacy_ledger WHERE revision != 0 OR snapshot IS NOT NULL)
-            OR EXISTS(SELECT 1 FROM legacy_sessions)
-            OR EXISTS(SELECT 1 FROM legacy_operations) AS found
-        `).get().found;
-        if (hasOwnerlessData) throw new Error('The previous ledger data has no account.');
       }
       database.exec(`
-        DROP TABLE legacy_operations;
-        DROP TABLE legacy_sessions;
-        DROP TABLE legacy_ledger;
-        DROP TABLE legacy_account;
+        CREATE TABLE account (
+          id INTEGER PRIMARY KEY,
+          username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          salt BLOB NOT NULL,
+          digest BLOB NOT NULL
+        );
+        CREATE TABLE sessions (
+          token_hash TEXT PRIMARY KEY,
+          account_id INTEGER NOT NULL REFERENCES account(id),
+          expires INTEGER NOT NULL
+        ) WITHOUT ROWID;
+        CREATE INDEX sessions_account ON sessions(account_id);
+        CREATE INDEX sessions_expires ON sessions(expires);
+        CREATE TABLE ledger (
+          id INTEGER PRIMARY KEY REFERENCES account(id),
+          revision INTEGER NOT NULL DEFAULT 0,
+          snapshot TEXT
+        );
+        CREATE TABLE operations (
+          account_id INTEGER NOT NULL REFERENCES account(id),
+          id TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          PRIMARY KEY (account_id, id)
+        ) WITHOUT ROWID;
+      `);
+      if (legacy) {
+        const owner = database.prepare('SELECT id FROM legacy_account WHERE id = 1').get();
+        if (owner) {
+          database.exec(`
+            INSERT INTO account SELECT id, username, salt, digest FROM legacy_account;
+            INSERT INTO ledger SELECT id, revision, snapshot FROM legacy_ledger;
+            INSERT INTO sessions SELECT token_hash, 1, expires FROM legacy_sessions;
+            INSERT INTO operations SELECT 1, id, fingerprint, revision FROM legacy_operations;
+          `);
+          if (!database.prepare('SELECT 1 FROM ledger WHERE id = 1').get()) {
+            throw new Error('The previous account is missing its ledger.');
+          }
+        } else {
+          const hasOwnerlessData = database.prepare(`
+            SELECT EXISTS(SELECT 1 FROM legacy_ledger WHERE revision != 0 OR snapshot IS NOT NULL)
+              OR EXISTS(SELECT 1 FROM legacy_sessions)
+              OR EXISTS(SELECT 1 FROM legacy_operations) AS found
+          `).get().found;
+          if (hasOwnerlessData) throw new Error('The previous ledger data has no account.');
+        }
+        database.exec(`
+          DROP TABLE legacy_operations;
+          DROP TABLE legacy_sessions;
+          DROP TABLE legacy_ledger;
+          DROP TABLE legacy_account;
+        `);
+      }
+    }
+    if (version < 2) {
+      database.exec(`
+        CREATE TABLE ai_threads (
+          id TEXT PRIMARY KEY,
+          account_id INTEGER NOT NULL REFERENCES account(id),
+          title TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          last_revision INTEGER,
+          last_as_of TEXT
+        ) WITHOUT ROWID;
+        CREATE INDEX ai_threads_account_updated ON ai_threads(account_id, updated_at DESC, id DESC);
+        CREATE TABLE ai_messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          thread_id TEXT NOT NULL REFERENCES ai_threads(id) ON DELETE CASCADE,
+          account_id INTEGER NOT NULL REFERENCES account(id),
+          role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+          content TEXT NOT NULL,
+          refusal_reason TEXT,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX ai_messages_thread_id ON ai_messages(thread_id, id);
       `);
     }
     database.exec(`PRAGMA user_version = ${schemaVersion}`);
@@ -161,7 +192,71 @@ export function openStore(filename = databasePath(), { maxAccounts = 128 } = {})
   const purgeSessions = database.prepare('DELETE FROM sessions WHERE expires <= ?');
   const deleteSession = database.prepare('DELETE FROM sessions WHERE token_hash = ?');
   const revokeAccountSessions = database.prepare('DELETE FROM sessions WHERE account_id = ?');
+  const insertAiThread = database.prepare(`
+    INSERT INTO ai_threads (id, account_id, title, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const listAiThreadsStmt = database.prepare(`
+    SELECT id, title, created_at AS createdAt, updated_at AS updatedAt,
+           last_revision AS lastRevision, last_as_of AS lastAsOf,
+           (SELECT count(*) FROM ai_messages WHERE ai_messages.thread_id = ai_threads.id) AS messageCount
+    FROM ai_threads
+    WHERE account_id = ?
+    ORDER BY updated_at DESC, id DESC
+    LIMIT ?
+  `);
+  const readAiThreadStmt = database.prepare(`
+    SELECT id, title, created_at AS createdAt, updated_at AS updatedAt,
+           last_revision AS lastRevision, last_as_of AS lastAsOf,
+           (SELECT count(*) FROM ai_messages WHERE ai_messages.thread_id = ai_threads.id) AS messageCount
+    FROM ai_threads
+    WHERE id = ? AND account_id = ?
+  `);
+  const readAiMessagesStmt = database.prepare(`
+    SELECT id, role, content, refusal_reason AS refusalReason, created_at AS createdAt
+    FROM ai_messages
+    WHERE thread_id = ? AND account_id = ?
+    ORDER BY id ASC
+  `);
+  const pruneAiThreadsStmt = database.prepare(`
+    DELETE FROM ai_threads
+    WHERE account_id = ? AND id NOT IN (
+      SELECT id FROM ai_threads
+      WHERE account_id = ?
+      ORDER BY updated_at DESC, id DESC
+      LIMIT ?
+    )
+  `);
+  const insertAiMessageStmt = database.prepare(`
+    INSERT INTO ai_messages (thread_id, account_id, role, content, refusal_reason, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  const countAiMessagesStmt = database.prepare(
+    'SELECT count(*) AS count FROM ai_messages WHERE thread_id = ? AND account_id = ?',
+  );
+  const pruneAiMessagesStmt = database.prepare(`
+    DELETE FROM ai_messages
+    WHERE thread_id = ? AND id IN (
+      SELECT id FROM ai_messages
+      WHERE thread_id = ?
+      ORDER BY id ASC
+      LIMIT ?
+    )
+  `);
+  const touchAiThreadStmt = database.prepare(`
+    UPDATE ai_threads
+    SET updated_at = ?, last_revision = ?, last_as_of = ?
+    WHERE id = ? AND account_id = ?
+  `);
+  const deleteAiThreadStmt = database.prepare(
+    'DELETE FROM ai_threads WHERE id = ? AND account_id = ?',
+  );
   const clock = () => Math.floor(Date.now() / 1000);
+  const normalizeTitle = (raw) => {
+    const collapsed = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    if (!collapsed) return '新对话';
+    return [...collapsed].slice(0, 40).join('');
+  };
 
   function startSession(accountId) {
     const token = randomBytes(32).toString('base64url');
@@ -289,6 +384,59 @@ export function openStore(filename = databasePath(), { maxAccounts = 128 } = {})
         recordOperation.run(accountId, operationId, fingerprint, revision);
         return { revision };
       });
+    },
+
+    listAiThreads(accountId, { limit = maxAiThreadsPerAccount } = {}) {
+      const bounded = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), maxAiThreadsPerAccount) : maxAiThreadsPerAccount;
+      return listAiThreadsStmt.all(accountId, bounded);
+    },
+
+    readAiThread(accountId, threadId) {
+      if (typeof threadId !== 'string' || !aiThreadIdPattern.test(threadId)) return null;
+      return transaction(database, 'BEGIN', () => {
+        const thread = readAiThreadStmt.get(threadId, accountId);
+        if (!thread) return null;
+        const messages = readAiMessagesStmt.all(threadId, accountId);
+        return { thread, messages };
+      });
+    },
+
+    createAiThread(accountId, { id, title } = {}) {
+      const threadId = id ?? randomUUID();
+      if (typeof threadId !== 'string' || !aiThreadIdPattern.test(threadId)) {
+        throw new Error('Invalid AI thread id.');
+      }
+      const normalizedTitle = normalizeTitle(title);
+      const now = Date.now();
+      return writeTransaction(() => {
+        insertAiThread.run(threadId, accountId, normalizedTitle, now, now);
+        pruneAiThreadsStmt.run(accountId, accountId, maxAiThreadsPerAccount);
+        return readAiThreadStmt.get(threadId, accountId);
+      });
+    },
+
+    appendAiTurn(accountId, threadId, { question, answer, refusalReason = null, revision = null, asOf = null }) {
+      if (typeof threadId !== 'string' || !aiThreadIdPattern.test(threadId)) return null;
+      const now = Date.now();
+      return writeTransaction(() => {
+        const existing = readAiThreadStmt.get(threadId, accountId);
+        if (!existing) return null;
+        insertAiMessageStmt.run(threadId, accountId, 'user', String(question), null, now);
+        insertAiMessageStmt.run(threadId, accountId, 'assistant', String(answer), refusalReason ?? null, now);
+        const { count } = countAiMessagesStmt.get(threadId, accountId);
+        if (count > maxAiMessagesPerThread) {
+          const excess = count - maxAiMessagesPerThread;
+          const deletePairs = Math.ceil(excess / 2) * 2;
+          pruneAiMessagesStmt.run(threadId, threadId, deletePairs);
+        }
+        touchAiThreadStmt.run(now, revision ?? null, asOf ?? null, threadId, accountId);
+        return readAiThreadStmt.get(threadId, accountId);
+      });
+    },
+
+    deleteAiThread(accountId, threadId) {
+      if (typeof threadId !== 'string' || !aiThreadIdPattern.test(threadId)) return false;
+      return writeTransaction(() => deleteAiThreadStmt.run(threadId, accountId).changes === 1);
     },
 
     close() {

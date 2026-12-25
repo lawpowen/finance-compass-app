@@ -130,12 +130,129 @@ class _ConversationState extends ConsumerState<_Conversation>
     ref.read(aiChatProvider.notifier).send(question);
   }
 
+  Future<void> _showHistory() async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final notifier = ref.read(aiChatProvider.notifier);
+    final palette = financePaletteOf(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      builder: (sheetContext) => UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (_, ref, __) {
+            final chat = ref.watch(aiChatProvider);
+            final threads = chat.threads;
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.72,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                      child: Row(
+                        children: [
+                          Text(
+                            '历史对话',
+                            style: Theme.of(sheetContext).textTheme.titleMedium,
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: '刷新历史对话',
+                            icon: const Icon(Icons.refresh_rounded, size: 20),
+                            onPressed: notifier.refreshThreads,
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              notifier.startNewThread();
+                              _setFollowing(true);
+                              Navigator.pop(sheetContext);
+                            },
+                            icon: const Icon(Icons.add_comment_outlined, size: 18),
+                            label: const Text('新建对话'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    compassHairline,
+                    if (threads.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 32),
+                        child: Text(
+                          '暂无历史对话',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: palette.textMuted),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: threads.length,
+                          separatorBuilder: (_, __) => compassHairline,
+                          itemBuilder: (_, index) {
+                            final thread = threads[index];
+                            final selected = thread.id == chat.activeThreadId;
+                            final dt = DateTime.fromMillisecondsSinceEpoch(
+                                thread.updatedAt);
+                            final stamp =
+                                '${dt.month}/${dt.day} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                            final turns = (thread.messageCount / 2).floor();
+                            return ListTile(
+                              selected: selected,
+                              leading: Icon(
+                                selected
+                                    ? Icons.chat_bubble_rounded
+                                    : Icons.chat_bubble_outline_rounded,
+                                size: 20,
+                                color: selected
+                                    ? palette.accent
+                                    : palette.textMuted,
+                              ),
+                              title: Text(
+                                thread.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text('$stamp · $turns 轮对话'),
+                              onTap: () {
+                                notifier.selectThread(thread.id);
+                                _setFollowing(true);
+                                Navigator.pop(sheetContext);
+                              },
+                              trailing: IconButton(
+                                tooltip: '删除对话',
+                                icon: Icon(Icons.delete_outline_rounded,
+                                    size: 20, color: palette.textMuted),
+                                onPressed: () =>
+                                    notifier.deleteThread(thread.id),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _clear() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('清空这段对话？'),
-        content: const Text('清空后无法找回对话记录。'),
+        content: const Text('删除当前对话后无法找回。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -184,6 +301,27 @@ class _ConversationState extends ConsumerState<_Conversation>
                         subtitle: subtitle,
                         actions: [
                           IconButton(
+                            tooltip: '历史对话',
+                            icon: const Icon(Icons.history_rounded),
+                            onPressed: ready || chat.threads.isNotEmpty
+                                ? _showHistory
+                                : null,
+                          ),
+                          IconButton(
+                            tooltip: '新建对话',
+                            icon: const Icon(Icons.add_comment_outlined),
+                            onPressed: ready &&
+                                    (chat.messages.isNotEmpty ||
+                                        chat.activeThreadId != null)
+                                ? () {
+                                    ref
+                                        .read(aiChatProvider.notifier)
+                                        .startNewThread();
+                                    _setFollowing(true);
+                                  }
+                                : null,
+                          ),
+                          IconButton(
                             tooltip: '清空对话',
                             icon: const Icon(Icons.delete_sweep_outlined),
                             onPressed: chat.messages.isEmpty ? null : _clear,
@@ -191,7 +329,7 @@ class _ConversationState extends ConsumerState<_Conversation>
                           const CompassHelpButton(
                             title: '账本分析口径',
                             message:
-                                '回答使用服务器上最近一次同步的账本。助手可查询账本及解释计算口径，不能更改账目。本页仅在当前登录会话中保留对话。\n\n$_disclaimer',
+                                '回答使用服务器上最近一次同步的账本。助手可查询账本及解释计算口径，不能更改账目。对话会按账号保存在服务器中，重启或重新登录后可继续复用并查看历史记录。\n\n$_disclaimer',
                           ),
                         ],
                       ),
