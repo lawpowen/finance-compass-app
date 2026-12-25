@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 持久化多会话 AI 对话与 Compose 防呆（Web 40）
+
+2026-12-25，Web 40 提交 `eef903d` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build web sync` 自动叠加 `compose.yml` + `compose.agy.yml` 同步更新 `web` 与 `sync`，原账本卷与宿主机 `agy-bridge` 保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Flutter 全仓测试 562 项通过、2 项条件跳过、0 失败；Node 全仓测试 131 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web40-20261225T054048Z.sqlite3`（`PRAGMA integrity_check = ok`，备份前 `user_version = 1`，`ledger`: `id=1 rev=414, id=2 rev=185, id=3 rev=0`, `operations=599`）。切换后 `finance-compass-agy@lawpowen.service` 处于 `active`，`finance-compass-sync-1`（`66ef6b92a0f7`）健康运行并保留 `/var/lib/finance-compass-agy-lawpowen -> /run/finance-agy` 挂载及 `FINANCE_AI_PROVIDER=agy_hydrogen`、`FINANCE_AI_MODEL=gemini-4-hydrogen-low`、`FINANCE_AI_GATE_MODEL=gemini-4-hydrogen-low`、`FINANCE_AI_AGY_SOCKET=/run/finance-agy/chat.sock` 配置；`finance-compass-web-1`（`2a4af7a65124`）运行正常；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，匿名 `GET /api/sync/v1/ai/threads` 返回 HTTP 401；本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync40`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `2d11dfed6a3fcfc43c6fbbfa3f4bc1d5b0b8d98dca33483af43a90a7cd39c675`。线上 SQLite 校验 `PRAGMA integrity_check = ok`、`user_version = 2`、`foreign_key_check = []`，`ai_threads` 与 `ai_messages` 表已建立，账本修订连续（`id=1 rev=414, id=2 rev=185, id=3 rev=0`, `operations=599`）。容器内隔离内存账本 `runAiChat` 实时冒烟通过（`provider=agy_hydrogen`、`deltas=40`、`chars=385`、`firstMs=14115`、`totalMs=15348`）。
+
+`server/sync.test.mjs` 覆盖 SQLite v1→v2 迁移保留既有账本、会话创建/追加/列表/读取/重开库持久化、账号隔离（`404`/`[]`/禁止跨账号追加 `threadId`）、非法 `threadId` 与查询参数拒绝（`400`）、Origin 校验（`403`）及 `DELETE` 删除级联清理；`test/ai_chat_client_test.dart`、`test/ai_chat_provider_test.dart` 与 `test/ai_chat_screen_test.dart` 覆盖 `startJob(threadId)`、`listThreads`/`loadThread`/`deleteThread`、冷启动自动恢复最近会话并重建非拒答上下文、会话切换/新建/删除以及「历史对话」抽屉交互。
+
 ## 已登录账本离线缓存与无缝续用（Web 38）
 
 2026-12-20，Web 38 提交 `4b1df30` 在 Homelab 上线（仅重建 `web` 容器，原同步容器 `4a2fe9092489`、`finance-compass-agy@lawpowen.service` 与账本卷保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0，仅 61 项既有 info）；Flutter 全仓测试 560 项通过、2 项条件跳过、0 失败（含新增 `test/ledger_cache_test.dart` 及 `ledger_sync_test.dart`/`ledger_outbox_test.dart`/`ledger_metadata_test.dart` 复测 26/26）；Node 全仓测试 130 项通过、1 项 Linux 文件权限条件跳过、0 失败。

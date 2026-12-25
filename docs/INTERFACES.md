@@ -4,6 +4,14 @@
 
 同步服务的 `GET /api/sync/v1/ai/status` 与 `POST /api/sync/v1/ai/chat` 都要求会话 Cookie 及匹配的 `X-Finance-Account`。POST 要求精确匹配部署 Origin。每次聊天只提交 `message`、可选 `history` 和 `timezone`。消息去空白后为 1–1000 字符，历史最多 16 条，每条最多 1500 字符，仅接受 user 和 assistant，当前问题与历史合计最多 8000 字符。请求体最大 32 KiB，未知设备时区按 UTC。请求不接收额外字段或 URL 查询参数。
 
+Web 37+ 后台可续接任务与 Web 40 多会话持久化接口（同样要求会话 Cookie、`X-Finance-Account` 及非 GET 的精确 Origin 校验，拒绝多余查询参数）：
+
+- `POST /api/sync/v1/ai/jobs`：接收与 `/ai/chat` 相同的聊天体及可选 `threadId`（UUID）；未传时自动创建以首句为标题（折叠空白、最多 40 字符）的新会话，返回 HTTP 201 `{jobId, threadId, status: "running"}`。每轮收到 `done`（含拒答）后自动将 `(user, assistant)` 写入 `ai_messages`。
+- `GET /api/sync/v1/ai/jobs/:id/stream?after=<seq>` / `POST /api/sync/v1/ai/jobs/:id/cancel` / `GET /api/sync/v1/ai/jobs/latest`：支持断线续接、取消与最近任务快照（含 `threadId`）。
+- `GET /api/sync/v1/ai/threads`：返回当前账号按更新时间倒序的会话列表 `{threads}`（上限 50）。
+- `GET /api/sync/v1/ai/threads/:id`：返回 `{thread, messages}`，不存在或非本人返回 404。
+- `DELETE /api/sync/v1/ai/threads/:id`：删除会话并级联清理消息与运行中任务，成功返回 204，不存在返回 404。
+
 | SSE 事件 | data 字段及含义 |
 | --- | --- |
 | `status` | `text`，当前只读查询的简短说明 |

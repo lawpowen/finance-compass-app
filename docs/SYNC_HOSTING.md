@@ -64,6 +64,10 @@ PWA 检测并下载新版后弹出“有新版本”。点“更新”才重新�
 | `GET /health` | 健康状态，匿名可用 |
 | `GET /ai/status` | 绑定会话及账号。关闭时返回 `{"enabled":false}`，启用时另返回 `streaming:true` 与适配器名称 |
 | `POST /ai/chat` | 同源、绑定账号。用 JSON 提交问题，接收 UTF-8 SSE。事件与限制见[接口说明](INTERFACES.md#内置-ai-理财助手) |
+| `POST /ai/jobs` | 同源、绑定账号。提交聊天体与可选 `threadId`，返回 201 `{jobId, threadId, status}` |
+| `GET /ai/jobs/:id/stream?after=<seq>` | 同源 SSE 断线续接流；`POST /ai/jobs/:id/cancel` 取消；`GET /ai/jobs/latest` 读取最近任务 |
+| `GET /ai/threads` | 返回当前账号按更新时间倒序的会话列表 `{threads}`（上限 50） |
+| `GET /ai/threads/:id` | 返回 `{thread, messages}`；`DELETE /ai/threads/:id` 删除会话及消息（204） |
 | `POST /register` | `{username,password}`，创建独立账本，成功 204 并设置 HttpOnly 会话 Cookie |
 | `POST /login` | `{username,password}`，成功 204 并设置 HttpOnly 会话 Cookie |
 | `POST /logout` | 204 并清除会话 |
@@ -114,7 +118,7 @@ HTTP 网关须支持 `POST /v1/chat/completions`。门控使用 `stream:false` �
 
 同步容器内的 `host.docker.internal` 映射到宿主网桥。仅监听宿主机 `127.0.0.1` 的网关需先提供容器可访问的受控入口。由已有内网代理限制来源和认证，浏览器仅访问账本站点。状态接口表示配置已启用，真实模型、路由权限与工具兼容性可在隔离测试账号上用合成账本核对。
 
-启用前确认网关和模型的日志、留存政策符合账本使用者的预期。问题通过主题门控后，同步服务会向管理员配置的模型发送该账号的财务摘要，工具调用还会发送按需查询的流水。Finance Compass 服务端不持久化聊天。Caddy 为聊天单设无压缩、立即刷新的反代，并从连接信息覆盖客户端地址头。
+启用前确认网关和模型的日志、留存政策符合账本使用者的预期。问题通过主题门控后，同步服务会向管理员配置的模型发送该账号的财务摘要，工具调用还会发送按需查询的流水。Web 40 起服务端 SQLite 按账号持久化 AI 对话会话（`ai_threads` / `ai_messages`，可通过界面「历史对话」删除，不进入账本 JSON v3）。Homelab 每次更新或重启 `sync` 必须经 `sh deploy/sync/homelab-compose.sh ...` 执行，以确保自动叠加 `deploy/sync/compose.agy.yml`（或 `compose.codex.yml`）。Caddy 为聊天单设无压缩、立即刷新的反代，并从连接信息覆盖客户端地址头。
 
 ## 部署和运维
 

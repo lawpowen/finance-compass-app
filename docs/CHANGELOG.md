@@ -1,5 +1,13 @@
 # 变更记录
 
+## Web 40（2026-12-25）
+
+Homelab 已部署提交 `eef903d`（通过 `deploy/sync/homelab-compose.sh` 同步更新 `web` 与 `sync`，`finance-compass-shell-consent-v0.10.1-sync40`，主程序 SHA-256 `2d11dfed6a3fcfc43c6fbbfa3f4bc1d5b0b8d98dca33483af43a90a7cd39c675`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。
+
+- **持久化可复用多会话 AI 对话**：服务端 SQLite 升级至 `schemaVersion = 2`，新增按账号隔离的 `ai_threads` 与 `ai_messages` 表（每账号上限 50 个会话、每会话上限 200 条消息，自动淘汰最早记录/成对消息）。新增 `GET /api/sync/v1/ai/threads`、`GET /api/sync/v1/ai/threads/:id`、`DELETE /api/sync/v1/ai/threads/:id` 接口，并在 `POST /api/sync/v1/ai/jobs` 支持可选 `threadId`；每轮回复完成（含拒答 `done`）后自动写入 SQLite。
+- **自动恢复与历史对话抽屉**：重启、刷新或重新登录后自动恢复最近会话并重建最近 8 轮有效上下文（拒答与错误不污染上下文）；聊天页右上角新增「历史对话」底部抽屉（刷新、高亮当前会话、切换、删除）与「新建对话」按钮；「清空对话」会同步删除当前会话。
+- **Homelab Compose 防呆与启动告警**：新增 `deploy/sync/homelab-compose.sh` 按 `runtime.env` 的 `FINANCE_AI_PROVIDER` 自动叠加 `compose.agy.yml` / `compose.codex.yml` 并校验文件存在；`server/sync.mjs` 在配置了 socket AI provider 但初始化返回 `null` 时输出显式启动告警；PWA 缓存升级至 `sync40`。
+
 ## Web 39（2026-12-24）
 
 - **新增 4 套护眼暗色主题（共 7 套可选主题）**：在原有 3 套浅色主题（`黑白极简 monochrome`、`多巴胺 dopamine`、`苹果液态玻璃 liquidGlass`）基础上新增**暗夜极简（`obsidian`）**、**暗夜液态玻璃（`midnightGlass`）**、**暖夜护眼（`warmNight`）**与**暗夜多巴胺（`neonNight`）**，全套配色通过 WCAG-AA ≥ 4.5:1 对比度校验（`obsidian` 保留严格中性灰阶圆环）。
