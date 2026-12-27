@@ -5,6 +5,8 @@ import 'package:drift/wasm.dart';
 import 'package:sqlite3/wasm.dart';
 
 import '../database/app_database.dart';
+import 'pwa_update_status.dart';
+export 'pwa_update_status.dart';
 
 Future<AppDatabase> openSyncDatabase() async {
   final sqlite =
@@ -51,6 +53,18 @@ external JSBoolean? get _updateReady;
 @JS('window.financeCompassApplyUpdate')
 external JSPromise<JSAny?> _applyUpdate();
 
+@JS('window.financeCompassCheckForUpdate')
+external JSFunction? get _checkForUpdateFn;
+
+@JS('window.financeCompassCheckForUpdate')
+external JSPromise<JSString?> _checkForUpdate();
+
+@JS('window.financeCompassReloadPage')
+external JSFunction? get _reloadPageFn;
+
+@JS('window.financeCompassReloadPage')
+external void _reloadPage();
+
 void Function() listenForPwaUpdates(void Function() onReady) {
   const type = 'finance-compass-update-ready';
   final listener = onReady.toJS;
@@ -85,4 +99,21 @@ void Function() listenForPwaRepaint(void Function() repaint,
 
 Future<void> applyPwaUpdate() async {
   await _applyUpdate().toDart;
+}
+
+Future<PwaUpdateCheckStatus> checkForPwaUpdate() async {
+  if (_checkForUpdateFn == null) {
+    return PwaUpdateCheckStatus.unsupported;
+  }
+  final result = (await _checkForUpdate().toDart)?.toDart;
+  return switch (result) {
+    'ready' => PwaUpdateCheckStatus.ready,
+    'reload-needed' => PwaUpdateCheckStatus.reloadNeeded,
+    'up-to-date' => PwaUpdateCheckStatus.upToDate,
+    _ => PwaUpdateCheckStatus.unsupported,
+  };
+}
+
+void reloadPwaPage() {
+  if (_reloadPageFn != null) _reloadPage();
 }

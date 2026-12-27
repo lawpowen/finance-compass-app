@@ -1,23 +1,16 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_version.dart';
 import '../../core/data/finance_repository.dart';
 import '../../core/settings/app_settings_controller.dart';
+import '../../core/sync/sync_database_stub.dart'
+    if (dart.library.js_interop) '../../core/sync/sync_database_web.dart';
 import '../../core/theme/finance_theme.dart';
 import '../shared/compass_ui.dart';
 import 'settings_screen.dart';
 import 'settings_reference_pages.dart';
 
-const _financeCompassRepositoryUrl =
-    'https://github.com/lawpowen/finance-compass-app';
-const _financeCompassReleasesUrl =
-    'https://github.com/lawpowen/finance-compass-app/releases/latest';
-const _financeCompassIssuesUrl =
-    'https://github.com/lawpowen/finance-compass-app/issues';
-const _financeCompassSupportQrAsset =
-    'assets/support/touch-n-go-support-qr.jpg';
 const _financeVersionDisplay =
     kIsWeb ? '$appVersion · $webReleaseLabel' : appVersion;
 
@@ -109,7 +102,7 @@ class SettingsV2Screen extends StatelessWidget {
             ),
     );
     final about = IconButton(
-      tooltip: '关于与支持',
+      tooltip: '版本信息',
       onPressed: () => _openAbout(context),
       icon: const Icon(Icons.help_outline_rounded),
     );
@@ -310,31 +303,92 @@ class SettingsV2Screen extends StatelessWidget {
   }
 }
 
-class FinanceCompassAboutPage extends StatelessWidget {
-  const FinanceCompassAboutPage({super.key, this.syncing = false});
+class FinanceCompassAboutPage extends StatefulWidget {
+  const FinanceCompassAboutPage({
+    super.key,
+    this.syncing = false,
+    @visibleForTesting this.onCheckForUpdate,
+    @visibleForTesting this.onApplyUpdate,
+    @visibleForTesting this.onReloadPage,
+  });
 
   final bool syncing;
+  final Future<PwaUpdateCheckStatus> Function()? onCheckForUpdate;
+  final Future<void> Function()? onApplyUpdate;
+  final VoidCallback? onReloadPage;
 
-  Future<void> _openUrl(BuildContext context, String url) async {
-    var opened = false;
+  @override
+  State<FinanceCompassAboutPage> createState() =>
+      _FinanceCompassAboutPageState();
+}
+
+class _FinanceCompassAboutPageState extends State<FinanceCompassAboutPage> {
+  bool _checking = false;
+  bool _applying = false;
+  PwaUpdateCheckStatus? _checkStatus;
+  String? _statusMessage;
+
+  Future<void> _checkForUpdate() async {
+    if (_checking || _applying) return;
+    setState(() {
+      _checking = true;
+      _statusMessage = null;
+    });
     try {
-      opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      opened = false;
+      final status = await (widget.onCheckForUpdate ?? checkForPwaUpdate)();
+      if (!mounted) return;
+      setState(() {
+        _checkStatus = status;
+        _statusMessage = switch (status) {
+          PwaUpdateCheckStatus.ready => '发现新版本并已下载完成，点击「立即更新」即可切换。',
+          PwaUpdateCheckStatus.reloadNeeded =>
+            '服务器已有新版本，点击「立即刷新加载新版」获取最新版本。',
+          PwaUpdateCheckStatus.upToDate => '当前已是最新版本（$_financeVersionDisplay）。',
+          PwaUpdateCheckStatus.unsupported =>
+            kIsWeb ? '当前浏览器环境不支持离线更新检测，请直接刷新页面。' : '当前为本地安装版本，请通过安装包更新。',
+        };
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _checkStatus = null;
+        _statusMessage = '检查更新失败：$error';
+      });
+    } finally {
+      if (mounted) setState(() => _checking = false);
     }
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法打开链接，请稍后重试。')),
-      );
+  }
+
+  Future<void> _applyUpdate() async {
+    if (_applying || _checking) return;
+    setState(() {
+      _applying = true;
+      _statusMessage = '正在切换到新版本…';
+    });
+    try {
+      await (widget.onApplyUpdate ?? applyPwaUpdate)();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _applying = false;
+        _statusMessage = '切换新版本失败，请刷新页面重试：$error';
+      });
     }
+  }
+
+  void _reloadPage() {
+    (widget.onReloadPage ?? reloadPwaPage)();
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final statusText = _checking
+        ? '正在向服务器请求最新版本…'
+        : _applying
+            ? '正在切换到新版本…'
+            : _statusMessage ??
+                (kIsWeb ? '手动向服务器请求检查是否有新版本。' : '当前为本地安装版本，请通过安装包更新。');
     return Scaffold(
       appBar: AppBar(title: const Text('关于 Finance Compass')),
       body: SafeArea(
@@ -355,7 +409,7 @@ class FinanceCompassAboutPage extends StatelessWidget {
                   const SizedBox(height: 6),
                   const Text('当前版本 $_financeVersionDisplay'),
                   const SizedBox(height: 12),
-                  if (syncing)
+                  if (widget.syncing)
                     const Card(
                       child: ListTile(
                         leading: Icon(Icons.cloud_done_outlined),
@@ -391,60 +445,79 @@ class FinanceCompassAboutPage extends StatelessWidget {
                       ),
                     ),
                   ],
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.system_update_alt_rounded),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '版本更新',
+                                  style: textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(statusText, style: textTheme.bodyMedium),
+                          const SizedBox(height: 12),
+                          if (_checkStatus == PwaUpdateCheckStatus.ready) ...[
+                            FilledButton.icon(
+                              onPressed: _applying ? null : _applyUpdate,
+                              icon: const Icon(Icons.download_done_rounded),
+                              label: const Text('立即更新'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              onPressed:
+                                  _checking || _applying ? null : _checkForUpdate,
+                              child: const Text('重新检查'),
+                            ),
+                          ] else if (_checkStatus ==
+                              PwaUpdateCheckStatus.reloadNeeded) ...[
+                            FilledButton.icon(
+                              onPressed: _reloadPage,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('立即刷新加载新版'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              onPressed: _checking ? null : _checkForUpdate,
+                              child: const Text('重新检查'),
+                            ),
+                          ] else
+                            FilledButton.icon(
+                              onPressed: _checking ? null : _checkForUpdate,
+                              icon: _checking
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.refresh_rounded),
+                              label: Text(_checking ? '正在检查…' : '检查新版本'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _openUrl(
-                      context,
-                      _financeCompassRepositoryUrl,
-                    ),
-                    icon: const Icon(Icons.code_rounded),
-                    label: const Text('在 GitHub 查看源代码'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _openUrl(
-                      context,
-                      _financeCompassReleasesUrl,
-                    ),
-                    icon: const Icon(Icons.download_outlined),
-                    label: const Text('下载最新版本'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () =>
-                        _openUrl(context, _financeCompassIssuesUrl),
-                    icon: const Icon(Icons.bug_report_outlined),
-                    label: const Text('报告问题'),
-                  ),
                   TextButton(
                     onPressed: () => showLicensePage(
                       context: context,
                       applicationName: 'Finance Compass',
                     ),
                     child: const Text('授权信息'),
-                  ),
-                  const Divider(height: 32),
-                  CompassHelpHeading(
-                    title: Text(
-                      '请开发者喝杯咖啡',
-                      style: textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    label: '自愿支持',
-                    message: '支持完全自愿，应用功能和服务权益与支持无关。'
-                        '二维码是静态图片。应用不接入支付 SDK，也不读取付款结果。',
-                  ),
-                  const Text('自愿支持。付款前请确认收款人是 LAW PO WEN。'),
-                  const SizedBox(height: 16),
-                  Semantics(
-                    label: 'Touch n Go 开发支持收款二维码，收款人 LAW PO WEN',
-                    image: true,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: Image.asset(
-                        _financeCompassSupportQrAsset,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
                   ),
                 ],
               ),

@@ -64,6 +64,83 @@ if ('serviceWorker' in navigator) {
     return applyingUpdate;
   };
 
+  window.financeCompassReloadPage = () => {
+    window.location.reload();
+  };
+
+  window.financeCompassCheckForUpdate = async () => {
+    if (window.financeCompassUpdateReady) return 'ready';
+    let reg = registration ?? await serviceWorkers.getRegistration();
+    if (!reg) {
+      reg = await serviceWorkers.register('service-worker.js', { updateViaCache: 'none' });
+      registration = reg;
+    }
+    if (reg.waiting && serviceWorkers.controller && reg.waiting !== serviceWorkers.controller) {
+      announceUpdate(reg.waiting);
+      return 'ready';
+    }
+    let foundWorker = null;
+    const onUpdateFound = () => {
+      foundWorker = reg.installing;
+      watchInstallation(foundWorker);
+    };
+    reg.addEventListener('updatefound', onUpdateFound);
+    try {
+      await reg.update();
+    } finally {
+      reg.removeEventListener('updatefound', onUpdateFound);
+    }
+    const candidate = reg.waiting ?? reg.installing ?? foundWorker;
+    if (candidate && candidate !== serviceWorkers.controller) {
+      if (candidate.state === 'installed') {
+        if (serviceWorkers.controller) announceUpdate(candidate);
+        return serviceWorkers.controller ? 'ready' : 'reload-needed';
+      }
+      if (candidate.state === 'activated') return 'reload-needed';
+      if (candidate.state === 'installing') {
+        return await new Promise((resolve, reject) => {
+          const finish = (outcome, error) => {
+            candidate.removeEventListener('statechange', onState);
+            window.clearTimeout(timer);
+            if (error) reject(error);
+            else resolve(outcome);
+          };
+          const onState = () => {
+            if (candidate.state === 'installed') {
+              if (serviceWorkers.controller && candidate !== serviceWorkers.controller) {
+                announceUpdate(candidate);
+                finish('ready');
+              } else {
+                finish('reload-needed');
+              }
+            } else if (candidate.state === 'activated') {
+              finish('reload-needed');
+            } else if (candidate.state === 'redundant') {
+              finish(null, new Error('新版本下载失败，请检查网络后重试'));
+            }
+          };
+          const timer = window.setTimeout(
+            () => finish(null, new Error('检查更新超时，请稍后重试')),
+            45_000,
+          );
+          candidate.addEventListener('statechange', onState);
+          onState();
+        });
+      }
+    }
+    const response = await fetch('service-worker.js', { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`无法连接服务器（HTTP ${response.status}）`);
+    }
+    const text = await response.text();
+    const match = /const\s+CACHE_NAME\s*=\s*'([^']+)'/.exec(text);
+    if (match && typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      if (!keys.includes(match[1])) return 'reload-needed';
+    }
+    return 'up-to-date';
+  };
+
   function watchInstallation(worker) {
     if (!worker) return;
     const checkState = () => {

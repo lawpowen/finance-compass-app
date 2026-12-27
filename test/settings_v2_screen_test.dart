@@ -6,6 +6,7 @@ import 'package:finance_app/src/core/database/app_database.dart'
     show AppDatabase;
 import 'package:finance_app/src/core/settings/app_settings_controller.dart';
 import 'package:finance_app/src/core/settings/app_theme_style.dart';
+import 'package:finance_app/src/core/sync/pwa_update_status.dart';
 import 'package:finance_app/src/features/settings/settings_v2_screen.dart';
 import 'package:finance_app/src/features/shared/compass_ui.dart';
 import 'package:flutter/foundation.dart';
@@ -31,6 +32,60 @@ void main() {
 
     expect(find.text('关于 Finance Compass'), findsOneWidget);
     expect(find.text('当前版本 $_version'), findsOneWidget);
+    expect(find.text('检查新版本'), findsOneWidget);
+    expect(find.text('在 GitHub 查看源代码'), findsNothing);
+    expect(find.text('请开发者喝杯咖啡'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'about page checks for updates and handles ready, reload-needed, and up-to-date states',
+      (tester) async {
+    _setViewport(tester, const Size(390, 844));
+    var applied = 0;
+    var reloaded = 0;
+    var nextStatus = PwaUpdateCheckStatus.upToDate;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FinanceCompassAboutPage(
+          syncing: true,
+          onCheckForUpdate: () async => nextStatus,
+          onApplyUpdate: () async => applied++,
+          onReloadPage: () => reloaded++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('检查新版本'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('当前已是最新版本'), findsOneWidget);
+
+    nextStatus = PwaUpdateCheckStatus.ready;
+    await tester.tap(find.text('检查新版本'));
+    await tester.pumpAndSettle();
+    expect(find.text('立即更新'), findsOneWidget);
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(applied, 1);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FinanceCompassAboutPage(
+          key: const ValueKey('reload-case'),
+          syncing: true,
+          onCheckForUpdate: () async => PwaUpdateCheckStatus.reloadNeeded,
+          onReloadPage: () => reloaded++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('检查新版本'));
+    await tester.pumpAndSettle();
+    expect(find.text('立即刷新加载新版'), findsOneWidget);
+    await tester.tap(find.text('立即刷新加载新版'));
+    expect(reloaded, 1);
     expect(tester.takeException(), isNull);
   });
 

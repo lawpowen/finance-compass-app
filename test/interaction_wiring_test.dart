@@ -407,7 +407,7 @@ void main() {
   });
 
   testWidgets(
-      'settings about page exposes public downloads and optional support',
+      'settings about page offers manual update check without GitHub links or support QR',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -428,27 +428,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('关于与支持'));
+    await tester.tap(find.byTooltip('版本信息'));
     await tester.pumpAndSettle();
 
     expect(find.text('关于 Finance Compass'), findsOneWidget);
-    expect(find.text('下载最新版本'), findsOneWidget);
-    expect(find.text('请开发者喝杯咖啡'), findsOneWidget);
-    expect(find.textContaining('付款前请确认收款人是 LAW PO WEN'), findsOneWidget);
-    expect(find.textContaining('支持完全自愿'), findsNothing);
-    expect(
-      find.bySemanticsLabel('Touch n Go 开发支持收款二维码，收款人 LAW PO WEN'),
-      findsOneWidget,
-    );
-    final supportHelp = find.byTooltip('查看自愿支持说明');
-    await tester.ensureVisible(supportHelp);
-    await tester.tap(supportHelp);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('支持完全自愿'), findsOneWidget);
-    expect(find.textContaining('不接入支付 SDK'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, '知道了'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('支持完全自愿'), findsNothing);
+    expect(find.text('检查新版本'), findsOneWidget);
+    expect(find.text('在 GitHub 查看源代码'), findsNothing);
+    expect(find.text('下载最新版本'), findsNothing);
+    expect(find.text('报告问题'), findsNothing);
+    expect(find.text('请开发者喝杯咖啡'), findsNothing);
+    expect(find.textContaining('LAW PO WEN'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

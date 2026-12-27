@@ -1,6 +1,6 @@
 // Keep "consent-" in future release cache names so installed clients can
 // choose when to activate the next worker.
-const CACHE_NAME = 'finance-compass-shell-consent-v0.10.1-sync41';
+const CACHE_NAME = 'finance-compass-shell-consent-v0.10.1-sync42';
 const SHELL_CACHE_PREFIX = 'finance-compass-shell-';
 const CONSENT_CACHE_PREFIX = 'finance-compass-shell-consent-';
 // Keep the complete rendering and local-database runtime available after a
@@ -35,7 +35,6 @@ const CORE = [
   './assets/assets/fonts/MisansTC-Regular.ttf',
   './assets/fonts/MaterialIcons-Regular.otf',
   './assets/packages/cupertino_icons/assets/CupertinoIcons.ttf',
-  './assets/assets/support/touch-n-go-support-qr.jpg',
   './assets/shaders/ink_sparkle.frag',
   './assets/shaders/stretch_effect.frag',
   './canvaskit/canvaskit.js',
@@ -56,7 +55,31 @@ const CORE = [
 // text input without repeating ~100 hashed file names here.
 const FONT_INDEX = './fonts/SHA256SUMS';
 
+async function copyOrFetchFont(cache, oldCaches, path) {
+  for (const oldCache of oldCaches) {
+    const hit = await oldCache.match(path);
+    if (hit) {
+      await cache.put(path, hit.clone());
+      return;
+    }
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(new Request(path, { cache: 'default' }));
+      if (response.ok) {
+        await cache.put(path, response);
+        return;
+      }
+    } catch (_) {}
+  }
+  await cache.add(path);
+}
+
 async function precache() {
+  const existingKeys = (await caches.keys()).filter(
+    (key) => key !== CACHE_NAME && key.startsWith(SHELL_CACHE_PREFIX),
+  );
+  const oldCaches = await Promise.all(existingKeys.map((key) => caches.open(key)));
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(CORE.map(path => new Request(path, { cache: 'reload' })));
   const index = await (await cache.match(FONT_INDEX)).text();
@@ -64,7 +87,11 @@ async function precache() {
     .map((line) => line.trim().split(/\s+/)[1])
     .filter(Boolean)
     .map((path) => `./fonts/${path}`);
-  await cache.addAll(fonts);
+  for (let i = 0; i < fonts.length; i += 6) {
+    await Promise.all(
+      fonts.slice(i, i + 6).map((path) => copyOrFetchFont(cache, oldCaches, path)),
+    );
+  }
 }
 
 self.addEventListener('install', (event) => {
