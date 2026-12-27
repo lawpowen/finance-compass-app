@@ -1,5 +1,18 @@
 # 变更记录
 
+## Web 42（2026-12-27）
+
+Homelab 已部署前端提交 `fc90825`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync42`，主程序 SHA-256 `3bc3a7ac433ee5540bef1becbb4b37cf20ffe486f42cdfdf708f2b9ee1ce533a`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### 版本信息页手动检查更新与精简外链/二维码
+
+- **行为**：设置页「版本信息」（`FinanceCompassAboutPage`）新增「版本更新」卡片与「检查新版本」按钮，点击后立即向服务器请求检查更新（绕过 60 秒前台节流），并在就绪或检测到新版时提供「立即更新」/「立即刷新加载新版」操作；移除所有 GitHub 外部链接（源代码、下载最新版本、报告问题）以及赞助说明与 Touch 'n Go 收款二维码。
+- **设计**：新增 `lib/src/core/sync/pwa_update_status.dart` 与 `window.financeCompassCheckForUpdate()` / `window.financeCompassReloadPage()` 桥接；`web/service-worker.js` 在 `precache()` 中复用既有 shell 缓存中已存在的不可变字体文件，缺失字体按 6 路小批次重试拉取，避免移动端一次性并发 102 个字体请求导致后台更新失败；从 `pubspec.yaml` 与 `CORE` 预缓存移除不再使用的收款码资源，PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync42`。
+- **安全与运维**：仅更新前端容器，无数据库、同步协议或认证变更；保留原 `sync` 容器与账本卷运行。
+- **文档**：同步更新 `docs/SYSTEM_REQUIREMENTS.md`、`docs/MODULE_DESIGN.md`、`docs/UI_REFERENCE.md`、`docs/INTERACTION_AUDIT.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 566 项通过、2 项条件跳过、0 失败；`node --check` 校验 `web/pwa_bootstrap.js` 与 `web/service-worker.js` 通过；Homelab 健康检查 HTTP 200，公网 `service-worker.js`（`sync42`）、`pwa_bootstrap.js`（含 `financeCompassCheckForUpdate`）及 `main.dart.js` SHA-256 一致。
+- **限制**：仍停留在 Web 40/41 旧版外壳的浏览器需先完成一次刷新或关闭重开加载到 Web 42，之后即可直接在版本信息页使用「检查新版本」按钮。
+
 ## Web 41（2026-12-27）
 
 Homelab 已部署提交 `0b8ec19`（通过 `deploy/sync/homelab-compose.sh` 同步更新 `web` 与 `sync`，`finance-compass-shell-consent-v0.10.1-sync41`，主程序 SHA-256 `3f7aae005eadfc6e8d490d4e8fc1fcceaa7bf21046ece6568f9a4542038c538b`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。

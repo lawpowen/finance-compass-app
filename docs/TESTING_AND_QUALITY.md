@@ -1,5 +1,12 @@
 # 测试与质量
 
+## 版本信息页手动检查更新与精简外链/二维码（Web 42）
+
+2026-12-27，Web 42 提交 `fc90825` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 566 项通过、2 项条件跳过、0 失败；`node --check web/pwa_bootstrap.js` 与 `node --check web/service-worker.js` 均通过。
+
+- `test/settings_v2_screen_test.dart` 与 `test/interaction_wiring_test.dart` 覆盖：版本信息页展示「检查新版本」按钮并移除 GitHub 链接及赞助二维码，验证 `upToDate`、`ready`（触发「立即更新」）与 `reloadNeeded`（触发「立即刷新加载新版」）三种更新检测结果。
+- 线上核验：`finance-compass-web-1`（`0dee015b38aa`）与 `finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`）运行正常，`finance-compass-agy@lawpowen.service` 处于 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync42`，公网 `pwa_bootstrap.js` 含 `financeCompassCheckForUpdate`，公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`3bc3a7ac433ee5540bef1becbb4b37cf20ffe486f42cdfdf708f2b9ee1ce533a`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web42-fc90825a5ed8`。
+
 ## 按指定月份停用预算与单月预算（Web 41）
 
 2026-12-27，Web 41 提交 `0b8ec19` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build web sync` 自动叠加 `compose.yml` + `compose.agy.yml` 同步更新 `web` 与 `sync`，原账本卷与宿主机 `agy-bridge` 保持不变）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 565 项通过、2 项条件跳过、0 失败（含新增 3 项预算停用/单月/恢复用例）；Node 服务端测试 111 项通过、1 项 Linux 文件权限条件跳过、0 失败。
