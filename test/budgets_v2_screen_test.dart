@@ -625,6 +625,81 @@ void main() {
     expect(find.text('已停用预算'), findsOneWidget);
     expect(find.text('Others'), findsOneWidget);
   });
+
+  testWidgets(
+      'editing an earlier month warns about future rules and can override them cleanly to roll over forward',
+      (tester) async {
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    var repo = await FinanceRepository.load(db);
+    repo = await repo.addCategory(const Category(
+        id: 'care', name: 'Personal Care', type: CategoryType.expense));
+    repo = await repo.applyBudgetChanges(upserts: const [
+      Budget(
+          id: 'apr',
+          categoryId: 'care',
+          monthKey: '2026-04',
+          amount: 300,
+          rolloverEnabled: true),
+      Budget(
+          id: 'jun',
+          categoryId: 'care',
+          monthKey: '2026-06',
+          amount: 400,
+          rolloverEnabled: true),
+    ]);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        financeRepositoryProvider
+            .overrideWith(() => _TestRepositoryNotifier(repo)),
+      ],
+      child: MaterialApp(
+        theme: buildFinanceTheme(AppThemeStyle.abyss),
+        home: BudgetCategoryDetailPage(
+          repository: repo,
+          categoryId: 'care',
+          monthKey: '2026-04',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Detail page shows timeline with both 2026-04 (current) and 2026-06 (future).
+    expect(find.byKey(const Key('budget-rule-timeline')), findsOneWidget);
+    expect(find.text('生效规则记录'), findsOneWidget);
+    expect(find.text('当前沿用'), findsOneWidget);
+    expect(find.text('后续生效'), findsOneWidget);
+
+    await tester.tap(find.text('编辑预算'));
+    await tester.pumpAndSettle();
+
+    // Editor warns about the June future rule and offers 1-tap override.
+    expect(find.byKey(const Key('budget-future-rules-notice')), findsOneWidget);
+    expect(find.textContaining('2026年6月'), findsWidgets);
+    await enterAmount(tester, find.byType(TextField).first, '500');
+    await tester.tap(find.text('改为覆盖后续规则，一直沿用'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('保存时清除后续规则'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('保存更改'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('保存更改'));
+    await tester.pumpAndSettle();
+
+    final reloaded = await FinanceRepository.load(db);
+    expect(reloaded.budgets.map((b) => (b.monthKey, b.amount)),
+        [('2026-04', 500.0)]);
+    expect(reloaded.activeBudgetsForMonth('2026-06').single.amount, 500.0);
+    expect(reloaded.budgetLedger.effectiveAmount('care', '2026-06'), 1500.0);
+  });
 }
 
 Future<void> _selectBudgetMonth(WidgetTester tester, String label) async {

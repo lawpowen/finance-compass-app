@@ -207,11 +207,15 @@ class BudgetLedger {
   bool limitIsValued(String categoryId, String month) =>
       _effectiveAmount(categoryId, month).valued;
 
-  BudgetPreview preview(Budget draft, {bool stopNextMonth = false}) {
+  BudgetPreview preview(
+    Budget draft, {
+    bool stopNextMonth = false,
+    bool overrideFutureRules = false,
+  }) {
     final id = draft.categoryId;
     final month = draft.monthKey;
     final next = _shiftMonth(month, 1);
-    final nextRawRule = _rawRulesAt(next)[id];
+    final nextRawRule = overrideFutureRules ? null : _rawRulesAt(next)[id];
     final hasExplicitNext = nextRawRule != null && nextRawRule.monthKey == next;
     if (draft.isDeactivated) {
       final nextReactivated = hasExplicitNext && nextRawRule.isActiveRule;
@@ -332,8 +336,16 @@ mixin BudgetQueries {
             usage.actualValued &&
             usage.plannedValued;
       });
-  BudgetPreview previewBudget(Budget draft, {bool stopNextMonth = false}) =>
-      budgetLedger.preview(draft, stopNextMonth: stopNextMonth);
+  BudgetPreview previewBudget(
+    Budget draft, {
+    bool stopNextMonth = false,
+    bool overrideFutureRules = false,
+  }) =>
+      budgetLedger.preview(
+        draft,
+        stopNextMonth: stopNextMonth,
+        overrideFutureRules: overrideFutureRules,
+      );
   double totalBudgetExpenseForMonth(String monthKey) =>
       budgetLedger.totalSpent(monthKey, planned: false);
   double totalPlannedBudgetExpenseForMonth(String monthKey) =>
