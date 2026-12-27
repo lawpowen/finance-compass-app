@@ -31,6 +31,7 @@ typedef BudgetPreview = ({
   bool nextBaseValued,
   bool nextCarriedValued,
   bool nextEffectiveValued,
+  bool nextMonthDisabled,
 });
 
 /// Month-effective budgets and their disjoint shares of spending.
@@ -61,23 +62,59 @@ class BudgetLedger {
   final double? Function(double amount, String currency) tryConvertToBase;
   final List<Budget> _rules;
   final _expenses = <String, List<FinanceTransaction>>{};
+  final _rawActive = <String, Map<String, Budget>>{};
   final _active = <String, Map<String, Budget>>{};
   final _usages = <String, Map<String, BudgetUsage>>{};
   final _effective = <(String, String), ({double amount, bool valued})>{};
 
-  Map<String, Budget> _rulesAt(String month) => _active.putIfAbsent(
+  Map<String, Budget> _rawRulesAt(String month) => _rawActive.putIfAbsent(
       month,
       () => {
             for (final rule in _rules)
               if (rule.monthKey.compareTo(month) <= 0) rule.categoryId: rule,
           });
 
-  List<Budget> activeRules(String month) => _rulesAt(month).values.toList()
-    ..sort((a, b) {
-      final byName = (hierarchy.byId[a.categoryId]?.name ?? '')
-          .compareTo(hierarchy.byId[b.categoryId]?.name ?? '');
-      return byName != 0 ? byName : a.categoryId.compareTo(b.categoryId);
-    });
+  Map<String, Budget> _rulesAt(String month) => _active.putIfAbsent(
+      month,
+      () => {
+            for (final entry in _rawRulesAt(month).entries)
+              if (entry.value.isActiveRule) entry.key: entry.value,
+          });
+
+  int _compareByCategory(Budget a, Budget b) {
+    final byName = (hierarchy.byId[a.categoryId]?.name ?? '')
+        .compareTo(hierarchy.byId[b.categoryId]?.name ?? '');
+    return byName != 0 ? byName : a.categoryId.compareTo(b.categoryId);
+  }
+
+  List<Budget> activeRules(String month) =>
+      _rulesAt(month).values.toList()..sort(_compareByCategory);
+
+  /// Categories explicitly deactivated (`amount <= 0`) as of [month].
+  List<Budget> deactivatedRules(String month) => _rawRulesAt(month)
+      .values
+      .where((rule) => rule.isDeactivated)
+      .toList()
+    ..sort(_compareByCategory);
+
+  Budget? rawRuleAt(String categoryId, String month) =>
+      _rawRulesAt(month)[categoryId];
+
+  Budget? exactRuleAt(String categoryId, String month) {
+    for (final rule in _rules) {
+      if (rule.categoryId == categoryId && rule.monthKey == month) return rule;
+    }
+    return null;
+  }
+
+  /// Active ancestor category that will receive [categoryId]'s expenses in
+  /// [month] if [categoryId] has no independent budget in [month].
+  String? parentBudgetOwner(String categoryId, String month) {
+    final activeIds = _rulesAt(month).keys.toSet()..remove(categoryId);
+    final parentId = hierarchy.byId[categoryId]?.parentId;
+    if (parentId == null) return null;
+    return hierarchy.nearestAncestorIn(parentId, activeIds);
+  }
 
   Map<String, BudgetUsage> _allocate(String month, Set<String> budgetIds) {
     final groups = <String, List<FinanceTransaction>>{};
@@ -170,9 +207,38 @@ class BudgetLedger {
   bool limitIsValued(String categoryId, String month) =>
       _effectiveAmount(categoryId, month).valued;
 
-  BudgetPreview preview(Budget draft) {
+  BudgetPreview preview(Budget draft, {bool stopNextMonth = false}) {
     final id = draft.categoryId;
     final month = draft.monthKey;
+    final next = _shiftMonth(month, 1);
+    final nextRawRule = _rawRulesAt(next)[id];
+    final hasExplicitNext = nextRawRule != null && nextRawRule.monthKey == next;
+    if (draft.isDeactivated) {
+      final nextReactivated = hasExplicitNext && nextRawRule.isActiveRule;
+      final pricedNextBase = nextReactivated
+          ? tryConvertToBase(nextRawRule.amount, nextRawRule.currency)
+          : 0.0;
+      final nextBase = pricedNextBase ?? 0.0;
+      return (
+        baseAmount: 0.0,
+        carried: 0.0,
+        effective: 0.0,
+        actual: 0.0,
+        planned: 0.0,
+        nextBaseAmount: nextBase,
+        nextCarried: 0.0,
+        nextEffective: nextBase,
+        baseValued: true,
+        carriedValued: true,
+        effectiveValued: true,
+        actualValued: true,
+        plannedValued: true,
+        nextBaseValued: !nextReactivated || pricedNextBase != null,
+        nextCarriedValued: true,
+        nextEffectiveValued: !nextReactivated || pricedNextBase != null,
+        nextMonthDisabled: !nextReactivated,
+      );
+    }
     final previous = _shiftMonth(month, -1);
     final previousRule = _rulesAt(previous)[id];
     final carried = previousRule?.rolloverEnabled == true
@@ -189,10 +255,31 @@ class BudgetLedger {
     final spent = existing.containsKey(id)
         ? usage(id, month)
         : _allocate(month, {...existing.keys, id})[id] ?? BudgetUsage.empty;
-    final next = _shiftMonth(month, 1);
-    final nextRule = _rulesAt(next)[id];
-    final pricedNextBase = nextRule != null && nextRule.monthKey == next
-        ? tryConvertToBase(nextRule.amount, nextRule.currency)
+    final nextDisabled =
+        stopNextMonth || (hasExplicitNext && nextRawRule.isDeactivated);
+    if (nextDisabled) {
+      return (
+        baseAmount: baseAmount,
+        carried: carried,
+        effective: effective,
+        actual: spent.actual,
+        planned: spent.planned,
+        nextBaseAmount: 0.0,
+        nextCarried: 0.0,
+        nextEffective: 0.0,
+        baseValued: baseValued,
+        carriedValued: carriedValued,
+        effectiveValued: effectiveValued,
+        actualValued: spent.actualValued,
+        plannedValued: spent.plannedValued,
+        nextBaseValued: true,
+        nextCarriedValued: true,
+        nextEffectiveValued: true,
+        nextMonthDisabled: true,
+      );
+    }
+    final pricedNextBase = hasExplicitNext
+        ? tryConvertToBase(nextRawRule.amount, nextRawRule.currency)
         : pricedBase;
     final nextBase = pricedNextBase ?? 0.0;
     final nextCarriedValued = !draft.rolloverEnabled ||
@@ -215,7 +302,8 @@ class BudgetLedger {
       plannedValued: spent.plannedValued,
       nextBaseValued: pricedNextBase != null,
       nextCarriedValued: nextCarriedValued,
-      nextEffectiveValued: pricedNextBase != null && nextCarriedValued
+      nextEffectiveValued: pricedNextBase != null && nextCarriedValued,
+      nextMonthDisabled: false,
     );
   }
 }
@@ -225,6 +313,14 @@ mixin BudgetQueries {
 
   List<Budget> activeBudgetsForMonth(String monthKey) =>
       budgetLedger.activeRules(monthKey);
+  List<Budget> deactivatedBudgetsForMonth(String monthKey) =>
+      budgetLedger.deactivatedRules(monthKey);
+  Budget? rawBudgetRuleAt(String categoryId, String monthKey) =>
+      budgetLedger.rawRuleAt(categoryId, monthKey);
+  Budget? exactBudgetRuleAt(String categoryId, String monthKey) =>
+      budgetLedger.exactRuleAt(categoryId, monthKey);
+  String? parentBudgetOwnerFor(String categoryId, String monthKey) =>
+      budgetLedger.parentBudgetOwner(categoryId, monthKey);
   BudgetUsage budgetUsageFor(String categoryId, String monthKey) =>
       budgetLedger.usage(categoryId, monthKey);
   bool budgetLimitIsValued(String categoryId, String monthKey) =>
@@ -236,13 +332,14 @@ mixin BudgetQueries {
             usage.actualValued &&
             usage.plannedValued;
       });
-  BudgetPreview previewBudget(Budget draft) => budgetLedger.preview(draft);
+  BudgetPreview previewBudget(Budget draft, {bool stopNextMonth = false}) =>
+      budgetLedger.preview(draft, stopNextMonth: stopNextMonth);
   double totalBudgetExpenseForMonth(String monthKey) =>
       budgetLedger.totalSpent(monthKey, planned: false);
   double totalPlannedBudgetExpenseForMonth(String monthKey) =>
       budgetLedger.totalSpent(monthKey, planned: true);
   double effectiveBudgetForMonth(Budget budget, String monthKey) =>
-      monthKey.compareTo(budget.monthKey) < 0
+      budget.isDeactivated || monthKey.compareTo(budget.monthKey) < 0
           ? 0
           : budgetLedger.effectiveAmount(budget.categoryId, monthKey);
   double totalEffectiveBudgetForMonth(String monthKey) =>

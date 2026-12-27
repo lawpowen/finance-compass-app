@@ -210,4 +210,156 @@ void main() {
         repo.previewBudget(_rule('mar-root', 'food', '2026-03', 900)).carried,
         1915);
   });
+
+  test(
+      'deactivating a child budget merges future months into parent without altering history or rollover',
+      () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    var repo = await FinanceRepository.load(db);
+    repo = await repo.addAccount(const Account(
+        id: 'MYR',
+        name: 'MYR',
+        currency: 'MYR',
+        accountType: AccountType.cash,
+        reportGroup: ReportGroup.cash,
+        currentBalance: 5000));
+    for (final (id, name, parent) in <(String, String, String?)>[
+      ('care', 'Personal Care', null),
+      ('sport', 'Sport', 'care'),
+      ('others', 'Others', null),
+    ]) {
+      repo = await repo.addCategory(Category(
+          id: id, name: name, type: CategoryType.expense, parentId: parent));
+    }
+    repo = await repo.applyBudgetChanges(upserts: [
+      _rule('care-dec', 'care', '2026-11', 300, rollover: true),
+      _rule('sport-dec', 'sport', '2026-11', 300, rollover: true),
+      _rule('others-bday', 'others', '2026-12', 500),
+      _rule('others-stop', 'others', '2027-01', 0),
+      _rule('sport-stop', 'sport', '2027-01', 0),
+      _rule('care-jan', 'care', '2027-01', 600, rollover: true),
+      _rule('sport-mar', 'sport', '2027-03', 200, rollover: true),
+    ]);
+    repo = await repo.addTransactions([
+      FinanceTransaction(
+          id: 'nov-care',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'care',
+          amount: 250,
+          currency: 'MYR',
+          transactionDate: DateTime(2026, 11, 10)),
+      FinanceTransaction(
+          id: 'nov-sport',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'sport',
+          amount: 200,
+          currency: 'MYR',
+          transactionDate: DateTime(2026, 11, 12)),
+      FinanceTransaction(
+          id: 'dec-care',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'care',
+          amount: 310,
+          currency: 'MYR',
+          transactionDate: DateTime(2026, 12, 5)),
+      FinanceTransaction(
+          id: 'dec-sport',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'sport',
+          amount: 100,
+          currency: 'MYR',
+          transactionDate: DateTime(2026, 12, 8)),
+      FinanceTransaction(
+          id: 'dec-others',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'others',
+          amount: 420,
+          currency: 'MYR',
+          transactionDate: DateTime(2026, 12, 20)),
+      FinanceTransaction(
+          id: 'jan-care',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'care',
+          amount: 120,
+          currency: 'MYR',
+          transactionDate: DateTime(2027, 1, 5)),
+      FinanceTransaction(
+          id: 'jan-sport',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'sport',
+          amount: 180,
+          currency: 'MYR',
+          transactionDate: DateTime(2027, 1, 9)),
+      FinanceTransaction(
+          id: 'jan-others',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'others',
+          amount: 90,
+          currency: 'MYR',
+          transactionDate: DateTime(2027, 1, 15)),
+      FinanceTransaction(
+          id: 'mar-sport',
+          type: TransactionType.expense,
+          accountId: 'MYR',
+          categoryId: 'sport',
+          amount: 50,
+          currency: 'MYR',
+          transactionDate: DateTime(2027, 3, 5)),
+    ]);
+
+    // 2026-12 keeps separate 300+carry budgets and one-month others=500.
+    expect(
+        repo.activeBudgetsForMonth('2026-12').map((b) => b.categoryId),
+        unorderedEquals(['care', 'sport', 'others']));
+    expect(repo.budgetLedger.effectiveAmount('care', '2026-12'), 350);
+    expect(repo.budgetLedger.effectiveAmount('sport', '2026-12'), 400);
+    expect(repo.budgetUsageFor('care', '2026-12').actual, 310);
+    expect(repo.budgetUsageFor('sport', '2026-12').actual, 100);
+    expect(repo.budgetUsageFor('others', '2026-12').actual, 420);
+
+    // 2027-01 stops sport and others; sport spend rolls up into care (600 + 40 carry).
+    expect(repo.activeBudgetsForMonth('2027-01').map((b) => b.categoryId),
+        ['care']);
+    expect(
+        repo.deactivatedBudgetsForMonth('2027-01').map((b) => b.categoryId),
+        unorderedEquals(['sport', 'others']));
+    expect(repo.parentBudgetOwnerFor('sport', '2027-01'), 'care');
+    expect(repo.parentBudgetOwnerFor('others', '2027-01'), isNull);
+    expect(repo.budgetLedger.effectiveAmount('care', '2027-01'), 640);
+    expect(repo.budgetUsageFor('care', '2027-01').actual, 300);
+    expect(repo.budgetUsageFor('sport', '2027-01').actual, 0);
+    expect(repo.totalEffectiveBudgetForMonth('2027-01'), 640);
+    expect(repo.totalBudgetExpenseForMonth('2027-01'), 300);
+
+    // Preview of 2026-12 others recognizes explicit next-month deactivation.
+    final othersPreview =
+        repo.previewBudget(_rule('others-bday', 'others', '2026-12', 500));
+    expect(othersPreview.nextMonthDisabled, isTrue);
+    expect(othersPreview.nextBaseAmount, 0);
+    expect(othersPreview.nextEffective, 0);
+
+    // Reactivating sport in 2027-03 starts fresh with zero carry from 2026-12.
+    expect(repo.activeBudgetsForMonth('2027-03').map((b) => b.categoryId),
+        unorderedEquals(['care', 'sport']));
+    expect(repo.budgetLedger.effectiveAmount('sport', '2027-03'), 200);
+    expect(repo.budgetUsageFor('sport', '2027-03').actual, 50);
+
+    // Archiving a category with an existing budget still allows stopping it.
+    repo = await repo.updateExistingCategory(const Category(
+        id: 'others',
+        name: 'Others',
+        type: CategoryType.expense,
+        isArchived: true));
+    repo = await repo.addBudget(_rule('others-stop-feb', 'others', '2027-02', 0));
+    expect(repo.exactBudgetRuleAt('others', '2027-02')?.isDeactivated, isTrue);
+  });
 }

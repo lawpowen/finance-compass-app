@@ -134,6 +134,54 @@ test('hierarchy and sparse rollover allocate each expense once and preserve refu
   assert.equal(execute('get_monthly_overview',{month_key:'2026-12'}).budgets.priced_effective_budget,80);
 });
 
+test('deactivated budgets stop in target month, roll child spend into parent, and break rollover on reactivation', () => {
+  const snapshot = ledger({
+    accounts: [account('cash', 'cash', 'cash', 5000)],
+    categories: [
+      { id: 'care', name: 'Personal Care', type: 'expense' },
+      { id: 'sport', name: 'Sport', type: 'expense', parent_id: 'care' },
+      { id: 'others', name: 'Others', type: 'expense' },
+    ],
+    budgets: [
+      { id: 'care-nov', month_key: '2026-11', category_id: 'care', amount: 300, rollover_enabled: true },
+      { id: 'sport-nov', month_key: '2026-11', category_id: 'sport', amount: 300, rollover_enabled: true },
+      { id: 'others-dec', month_key: '2026-12', category_id: 'others', amount: 500, rollover_enabled: false },
+      { id: 'others-stop', month_key: '2027-01', category_id: 'others', amount: 0, rollover_enabled: false },
+      { id: 'sport-stop', month_key: '2027-01', category_id: 'sport', amount: 0, rollover_enabled: false },
+      { id: 'care-jan', month_key: '2027-01', category_id: 'care', amount: 600, rollover_enabled: true },
+      { id: 'sport-mar', month_key: '2027-03', category_id: 'sport', amount: 200, rollover_enabled: true },
+    ],
+    transactions: [
+      tx('nov-care', 'cash', '2026-11-10', 'expense', 250, { category_id: 'care' }),
+      tx('nov-sport', 'cash', '2026-11-12', 'expense', 200, { category_id: 'sport' }),
+      tx('dec-care', 'cash', '2026-12-05', 'expense', 310, { category_id: 'care' }),
+      tx('dec-sport', 'cash', '2026-12-08', 'expense', 100, { category_id: 'sport' }),
+      tx('dec-others', 'cash', '2026-12-20', 'expense', 420, { category_id: 'others' }),
+      tx('jan-care', 'cash', '2027-01-05', 'expense', 120, { category_id: 'care' }),
+      tx('jan-sport', 'cash', '2027-01-09', 'expense', 180, { category_id: 'sport' }),
+      tx('jan-others', 'cash', '2027-01-15', 'expense', 90, { category_id: 'others' }),
+      tx('mar-sport', 'cash', '2027-03-05', 'expense', 50, { category_id: 'sport' }),
+    ],
+  });
+  const { execute } = createAiLedgerContext(snapshot, { asOf: '2027-03-20' });
+  const dec = execute('get_monthly_overview', { month_key: '2026-12' }).budgets;
+  assert.deepEqual(
+    dec.items.map((r) => [r.category, r.effective_budget, r.actual_spent]).sort((a, b) => a[0].localeCompare(b[0])),
+    [['Others', 500, 420], ['Personal Care', 350, 310], ['Personal Care / Sport', 400, 100]],
+  );
+  const jan = execute('get_monthly_overview', { month_key: '2027-01' }).budgets;
+  assert.deepEqual(
+    jan.items.map((r) => [r.category, r.effective_budget, r.actual_spent]),
+    [['Personal Care', 640, 300]],
+  );
+  assert.equal(jan.priced_effective_budget, 640);
+  const mar = execute('get_monthly_overview', { month_key: '2027-03' }).budgets;
+  assert.deepEqual(
+    mar.items.map((r) => [r.category, r.effective_budget, r.actual_spent]).sort((a, b) => a[0].localeCompare(b[0])),
+    [['Personal Care', 1540, 0], ['Personal Care / Sport', 200, 50]],
+  );
+});
+
 test('unpriced amounts are identified and never silently added to base totals or resolved goal/budget ratios', () => {
   const snapshot = ledger({
     meta:{currency_priority_json:'["USD"]', exchange_rates_to_base_json:'{"MYR":0.2}',

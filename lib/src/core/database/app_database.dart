@@ -1348,72 +1348,103 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<void> upsertBudget(model.Budget budget) async {
+  Future<void> upsertBudget(model.Budget budget) =>
+      applyBudgetChanges(upserts: [budget]);
+
+  Future<void> applyBudgetChanges({
+    List<model.Budget> upserts = const [],
+    List<String> deleteIds = const [],
+  }) async {
     await super.transaction(() async {
-      final existing = await (select(budgets)
-            ..where((tbl) => tbl.id.equals(budget.id)))
+      if (deleteIds.isNotEmpty) {
+        await (delete(budgets)..where((tbl) => tbl.id.isIn(deleteIds))).go();
+      }
+      for (final budget in upserts) {
+        await _upsertBudgetInTransaction(budget);
+      }
+    });
+  }
+
+  Future<void> _upsertBudgetInTransaction(model.Budget budget) async {
+    final existing = await (select(budgets)
+          ..where((tbl) => tbl.id.equals(budget.id)))
+        .getSingleOrNull();
+
+    String? allowedArchivedId = existing?.monthKey == budget.monthKey
+        ? existing?.categoryId
+        : null;
+    if (allowedArchivedId == null && budget.isDeactivated) {
+      final hasPriorBudget = await (select(budgets)
+            ..where((tbl) => tbl.categoryId.equals(budget.categoryId))
+            ..limit(1))
           .getSingleOrNull();
-
-      await _validateCategoryChoice(
-          budget.categoryId, const {model.CategoryType.expense},
-          originalCategoryId: existing?.monthKey == budget.monthKey
-              ? existing?.categoryId
-              : null);
-      if (existing == null) {
-        final sameMonthRules = await (select(budgets)
-              ..where((tbl) =>
-                  tbl.categoryId.equals(budget.categoryId) &
-                  tbl.monthKey.equals(budget.monthKey)))
-            .get();
-
-        if (sameMonthRules.isNotEmpty) {
-          final target = sameMonthRules.first;
-          await (update(budgets)..where((tbl) => tbl.id.equals(target.id)))
-              .write(
-            BudgetsCompanion(
-              categoryId: Value(budget.categoryId),
-              monthKey: Value(budget.monthKey),
-              amount: Value(budget.amount),
-              currency: Value(budget.currency),
-              alertThreshold: Value(budget.alertThreshold),
-              rolloverEnabled: Value(budget.rolloverEnabled),
-            ),
-          );
-          if (sameMonthRules.length > 1) {
-            final extraIds =
-                sameMonthRules.skip(1).map((row) => row.id).toList();
-            await (delete(budgets)..where((tbl) => tbl.id.isIn(extraIds))).go();
-          }
-          return;
+      if (hasPriorBudget != null) {
+        final category = await (select(categories)
+              ..where((c) => c.id.equals(budget.categoryId)))
+            .getSingleOrNull();
+        if (category != null &&
+            category.type == model.CategoryType.expense.name) {
+          allowedArchivedId = budget.categoryId;
         }
       }
+    }
 
-      if (existing == null) {
-        await into(budgets).insert(
-          BudgetsCompanion.insert(
-            id: budget.id,
-            categoryId: budget.categoryId,
-            monthKey: budget.monthKey,
-            amount: budget.amount,
+    await _validateCategoryChoice(
+        budget.categoryId, const {model.CategoryType.expense},
+        originalCategoryId: allowedArchivedId);
+    if (existing == null) {
+      final sameMonthRules = await (select(budgets)
+            ..where((tbl) =>
+                tbl.categoryId.equals(budget.categoryId) &
+                tbl.monthKey.equals(budget.monthKey)))
+          .get();
+
+      if (sameMonthRules.isNotEmpty) {
+        final target = sameMonthRules.first;
+        await (update(budgets)..where((tbl) => tbl.id.equals(target.id))).write(
+          BudgetsCompanion(
+            categoryId: Value(budget.categoryId),
+            monthKey: Value(budget.monthKey),
+            amount: Value(budget.amount),
             currency: Value(budget.currency),
             alertThreshold: Value(budget.alertThreshold),
             rolloverEnabled: Value(budget.rolloverEnabled),
           ),
         );
+        if (sameMonthRules.length > 1) {
+          final extraIds =
+              sameMonthRules.skip(1).map((row) => row.id).toList();
+          await (delete(budgets)..where((tbl) => tbl.id.isIn(extraIds))).go();
+        }
         return;
       }
+    }
 
-      await (update(budgets)..where((tbl) => tbl.id.equals(existing.id))).write(
-        BudgetsCompanion(
-          categoryId: Value(budget.categoryId),
-          monthKey: Value(budget.monthKey),
-          amount: Value(budget.amount),
+    if (existing == null) {
+      await into(budgets).insert(
+        BudgetsCompanion.insert(
+          id: budget.id,
+          categoryId: budget.categoryId,
+          monthKey: budget.monthKey,
+          amount: budget.amount,
           currency: Value(budget.currency),
           alertThreshold: Value(budget.alertThreshold),
           rolloverEnabled: Value(budget.rolloverEnabled),
         ),
       );
-    });
+      return;
+    }
+
+    await (update(budgets)..where((tbl) => tbl.id.equals(existing.id))).write(
+      BudgetsCompanion(
+        categoryId: Value(budget.categoryId),
+        monthKey: Value(budget.monthKey),
+        amount: Value(budget.amount),
+        currency: Value(budget.currency),
+        alertThreshold: Value(budget.alertThreshold),
+        rolloverEnabled: Value(budget.rolloverEnabled),
+      ),
+    );
   }
 
   Future<void> deleteBudget(String budgetId) {

@@ -15,13 +15,23 @@ class BudgetMutations extends Notifier<void> {
       ref.read(financeRepositoryProvider.notifier);
 
   /// Creates or updates a budget (upsert by id, or by category+monthKey).
-  Future<void> addBudget(Budget budget, {String? expectedSourceId}) async {
+  Future<void> addBudget(Budget budget, {String? expectedSourceId}) =>
+      applyBudgetChanges(
+          upserts: [budget], expectedSourceId: expectedSourceId);
+
+  /// Atomically upserts and/or deletes budget rules in one transaction.
+  Future<void> applyBudgetChanges({
+    List<Budget> upserts = const [],
+    List<String> deleteIds = const [],
+    String? expectedSourceId,
+  }) async {
     await _repoNotifier.mutate((repository) {
       if (expectedSourceId != null &&
           !repository.budgets.any((item) => item.id == expectedSourceId)) {
         throw StateError('此预算规则已被删除，请返回预算列表。');
       }
-      return repository.addBudget(budget);
+      return repository.applyBudgetChanges(
+          upserts: upserts, deleteIds: deleteIds);
     });
   }
 

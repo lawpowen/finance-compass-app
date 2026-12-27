@@ -40,6 +40,7 @@ class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
         ref.watch(financeRepositoryProvider).valueOrNull ?? widget.repository;
     final month = monthKeyFromDate(selectedMonth);
     final rows = _budgetRows(repository, month);
+    final stoppedRules = repository.deactivatedBudgetsForMonth(month);
     final monthValued = repository.budgetMonthIsValued(month);
     final total = rows.fold<double>(0, (sum, row) => sum + row.budget);
     final allocationTotal = rows.where((row) => row.hasAllocation).fold(
@@ -204,6 +205,29 @@ class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
                 compassHairline,
               ],
             ),
+          if (stoppedRules.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '已停用预算',
+                style: textTheme.titleSmall?.copyWith(
+                  color: financePaletteOf(context).textMuted,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            compassHairline,
+            for (final rule in stoppedRules) ...[
+              _StoppedBudgetRow(
+                repository: repository,
+                rule: rule,
+                monthKey: month,
+                onRestore: () => _restoreStoppedBudget(context, repository, rule, month),
+              ),
+              compassHairline,
+            ],
+          ],
         ];
         return ListView(
           padding: compassScrollPadding(
@@ -296,10 +320,83 @@ class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
 
   Future<void> _openEditor(
     BuildContext context,
-    FinanceRepository repository,
-  ) async {
+    FinanceRepository repository, {
+    String? initialCategoryId,
+  }) async {
     await _showBudgetEditor(
-        context, repository, monthKeyFromDate(selectedMonth));
+      context,
+      repository,
+      monthKeyFromDate(selectedMonth),
+      initialCategoryId: initialCategoryId,
+    );
+  }
+
+  Future<void> _restoreStoppedBudget(
+    BuildContext context,
+    FinanceRepository repository,
+    Budget rule,
+    String viewingMonth,
+  ) async {
+    final categoryName = budgetCategoryLabel(repository, rule.categoryId);
+    if (rule.monthKey == viewingMonth) {
+      final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('恢复独立预算？'),
+              content: Text(
+                budgetRuleDeletionMessage(repository, rule, viewingMonth),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('恢复预算'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+      if (!confirmed || !context.mounted) return;
+      await ref.read(budgetMutationsProvider.notifier).deleteBudget(rule.id);
+      return;
+    }
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Text('恢复「$categoryName」预算',
+                style: Theme.of(sheetContext).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.add_circle_outline_rounded),
+              title: Text('从${_monthLabel(viewingMonth)}起重新设定预算'),
+              subtitle: Text('保留${_monthLabel(rule.monthKey)}起的历史停用记录'),
+              onTap: () => Navigator.pop(sheetContext, 'reenable'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.undo_rounded),
+              title: Text('撤销${_monthLabel(rule.monthKey)}的停用规则'),
+              subtitle: const Text('恢复原有沿用规则，可能影响历史月份结转'),
+              onTap: () => Navigator.pop(sheetContext, 'undo'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    if (action == 'reenable') {
+      await _openEditor(context, repository,
+          initialCategoryId: rule.categoryId);
+    } else if (action == 'undo') {
+      await ref.read(budgetMutationsProvider.notifier).deleteBudget(rule.id);
+    }
   }
 }
 
@@ -339,6 +436,11 @@ class _BudgetCategoryDetailPageState
     }
     final effective = row.budget + row.rollover;
     final remaining = effective - row.actual - row.planned;
+    final nextMonthKey = shiftBudgetMonthKey(widget.monthKey, 1);
+    final nextExactRule =
+        liveRepository.exactBudgetRuleAt(widget.categoryId, nextMonthKey);
+    final stopsNextMonth = nextExactRule != null && nextExactRule.isDeactivated;
+    final isInheritedMonth = widget.monthKey != row.source.monthKey;
     final threshold = row.source.alertThreshold;
     final actualRatio =
         effective > 0 ? row.actual / effective : (row.actual > 0 ? 1.0 : 0.0);
@@ -482,12 +584,24 @@ class _BudgetCategoryDetailPageState
                           Text('预算构成',
                               style: Theme.of(context).textTheme.titleMedium),
                           const Spacer(),
-                          CompassStatusBadge(
-                            label:
-                                row.source.rolloverEnabled ? '结转已开启' : '结转未开启',
-                            color: row.source.rolloverEnabled
-                                ? palette.income
-                                : palette.textMuted,
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              if (stopsNextMonth)
+                                CompassStatusBadge(
+                                  label: '${_monthLabel(nextMonthKey)}起停用',
+                                  color: palette.warning,
+                                ),
+                              CompassStatusBadge(
+                                label: row.source.rolloverEnabled
+                                    ? '结转已开启'
+                                    : '结转未开启',
+                                color: row.source.rolloverEnabled
+                                    ? palette.income
+                                    : palette.textMuted,
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -549,6 +663,33 @@ class _BudgetCategoryDetailPageState
                 ],
               ),
               const SizedBox(height: 14),
+              if (isInheritedMonth) ...[
+                CompassPrimaryButton(
+                  label: '从${_monthLabel(widget.monthKey)}起停用',
+                  icon: Icons.pause_circle_outline_rounded,
+                  outlined: true,
+                  color: palette.warning,
+                  onPressed: () => _stopFromMonth(
+                    liveRepository,
+                    row.source,
+                    widget.monthKey,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ] else if (!stopsNextMonth) ...[
+                CompassPrimaryButton(
+                  label: '仅本月生效（下月停用）',
+                  icon: Icons.event_busy_outlined,
+                  outlined: true,
+                  color: palette.warning,
+                  onPressed: () => _stopFromMonth(
+                    liveRepository,
+                    row.source,
+                    nextMonthKey,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               CompassPrimaryButton(
                 label: '删除预算',
                 icon: Icons.delete_outline_rounded,
@@ -597,6 +738,56 @@ class _BudgetCategoryDetailPageState
     if (result != null && mounted) Navigator.of(context).pop();
   }
 
+  Future<void> _stopFromMonth(
+    FinanceRepository repository,
+    Budget activeRule,
+    String stopMonthKey,
+  ) async {
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('停用独立预算？'),
+            content: Text(
+              budgetRuleStopMessage(repository, activeRule, stopMonthKey),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('确认停用'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+    final existingAtStop =
+        repository.exactBudgetRuleAt(activeRule.categoryId, stopMonthKey);
+    final stopRule = Budget(
+      id: existingAtStop?.id ?? buildId('budget'),
+      categoryId: activeRule.categoryId,
+      monthKey: stopMonthKey,
+      amount: 0,
+      currency: activeRule.currency,
+      alertThreshold: activeRule.alertThreshold,
+      rolloverEnabled: false,
+    );
+    await ref
+        .read(budgetMutationsProvider.notifier)
+        .addBudget(stopRule, expectedSourceId: activeRule.id);
+    if (!mounted) return;
+    if (stopMonthKey == widget.monthKey) {
+      Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已设置从${_monthLabel(stopMonthKey)}起停用')),
+      );
+    }
+  }
+
   Future<void> _delete(FinanceRepository repository, Budget budget) async {
     final confirmed = await showDialog<bool>(
           context: context,
@@ -625,19 +816,21 @@ class _BudgetCategoryDetailPageState
 
 Future<Budget?> _showBudgetEditor(
         BuildContext context, FinanceRepository repository, String monthKey,
-        {Budget? source}) =>
+        {Budget? source, String? initialCategoryId}) =>
     Navigator.push<Budget>(
         context,
         MaterialPageRoute(
           fullscreenDialog: true,
-          builder: (_) => liveBudgetEditor(
+          builder: (_) => liveBudgetPlanEditor(
               repository,
               source,
-              (live, persist) => BudgetEditorPage(
+              (live, persist, applyChanges) => BudgetEditorPage(
                   repository: live,
                   initialBudget: source,
+                  initialCategoryId: initialCategoryId,
                   monthKey: monthKey,
-                  persist: persist)),
+                  persist: persist,
+                  applyChanges: applyChanges)),
         ));
 
 class BudgetEditorPage extends StatefulWidget {
@@ -645,13 +838,17 @@ class BudgetEditorPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.initialBudget,
+    this.initialCategoryId,
     this.persist,
+    this.applyChanges,
     required this.monthKey,
   });
 
   final FinanceRepository repository;
   final Budget? initialBudget;
+  final String? initialCategoryId;
   final Future<void> Function(Budget)? persist;
+  final BudgetChangesApplier? applyChanges;
   final String monthKey;
 
   @override
@@ -662,6 +859,8 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
   late final TextEditingController amountController;
   late double threshold;
   late bool rollover;
+  late bool stopNextMonth;
+  late bool initialStopNextMonth;
   late String? categoryId;
   late String effectiveMonthKey;
   late final String newRuleId = buildId('budget');
@@ -675,13 +874,20 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
       widget.repository.categoryOptions(CategoryType.expense,
           originalCategoryId: originalCategoryId);
 
+  bool _nextMonthHasDeactivation(String? id, String month) {
+    if (id == null) return false;
+    final nextMonth = shiftBudgetMonthKey(month, 1);
+    final nextRule = widget.repository.exactBudgetRuleAt(id, nextMonth);
+    return nextRule != null && nextRule.isDeactivated;
+  }
+
   Budget? get draft {
     final id = categoryId;
     final amount = double.tryParse(amountController.text.trim());
     if (id == null ||
         amount == null ||
         !amount.isFinite ||
-        amount <= 0 ||
+        amount < 0 ||
         !categoryOptions.any((c) => c.id == id)) {
       return null;
     }
@@ -696,7 +902,7 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
         amount: amount,
         currency: currency,
         alertThreshold: threshold,
-        rolloverEnabled: rollover);
+        rolloverEnabled: amount > 0 && !stopNextMonth ? rollover : false);
   }
 
   @override
@@ -709,12 +915,15 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
     threshold = initial?.alertThreshold ?? .8;
     rollover = initial?.rolloverEnabled ?? true;
     effectiveMonthKey = widget.monthKey;
-    categoryId = initial == null
+    final preferredCategoryId = initial?.categoryId ?? widget.initialCategoryId;
+    categoryId = preferredCategoryId == null
         ? categoryOptions.firstOrNull?.id
         : categoryOptions
-            .where((c) => c.id == initial.categoryId)
+            .where((c) => c.id == preferredCategoryId)
             .firstOrNull
             ?.id;
+    stopNextMonth = _nextMonthHasDeactivation(categoryId, effectiveMonthKey);
+    initialStopNextMonth = stopNextMonth;
   }
 
   @override
@@ -737,7 +946,16 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
     final budget = draft;
     final repository = widget.repository;
     final priced = repository.hasExchangeRate(currency);
-    final preview = budget == null ? null : repository.previewBudget(budget);
+    final isStopping = budget != null && budget.isDeactivated;
+    final preview = budget == null
+        ? null
+        : repository.previewBudget(budget, stopNextMonth: stopNextMonth);
+    final parentOwnerId = categoryId == null
+        ? null
+        : repository.parentBudgetOwnerFor(categoryId!, effectiveMonthKey);
+    final parentOwnerLabel = parentOwnerId == null
+        ? null
+        : budgetCategoryLabel(repository, parentOwnerId);
     double inCurrency(double value) =>
         repository.convertFromBase(value, currency);
     final entered = double.tryParse(amountController.text.trim());
@@ -775,31 +993,49 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
                 child: Column(
                   children: [
                     Text(
-                      '${compassMoney(base, currency: currency)}  +  结转 ${preview == null ? '—' : displayAmount(preview.carried, preview.carriedValued)}',
+                      isStopping
+                          ? (parentOwnerLabel != null
+                              ? '停用后支出归入「$parentOwnerLabel」预算'
+                              : '从${_monthLabel(effectiveMonthKey)}起停用独立预算')
+                          : '${compassMoney(base, currency: currency)}  +  结转 ${preview == null ? '—' : displayAmount(preview.carried, preview.carriedValued)}',
                       style: Theme.of(context).textTheme.titleMedium,
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 14),
-                    Text('有效预算', style: Theme.of(context).textTheme.bodySmall),
+                    Text(isStopping ? '独立预算状态' : '有效预算',
+                        style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 5),
                     Text(
-                      preview == null
-                          ? '—'
-                          : displayAmount(
-                              preview.effective, preview.effectiveValued),
+                      isStopping
+                          ? '已停用'
+                          : preview == null
+                              ? '—'
+                              : displayAmount(
+                                  preview.effective, preview.effectiveValued),
                       key: const Key('budget-editor-effective'),
                       style: TextStyle(
-                        color: financePaletteOf(context).seed,
+                        color: isStopping
+                            ? financePaletteOf(context).warning
+                            : financePaletteOf(context).seed,
                         fontSize: 44,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(_monthLabel(effectiveMonthKey),
-                        style: Theme.of(context).textTheme.bodySmall),
+                    Text(
+                      isStopping
+                          ? '${_monthLabel(effectiveMonthKey)}起停用 · 历史月份不受影响'
+                          : stopNextMonth
+                              ? '${_monthLabel(effectiveMonthKey)} · 仅本月生效'
+                              : _monthLabel(effectiveMonthKey),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ],
                 ),
               ),
-              if (preview != null && widget.initialBudget != null) ...[
+              if (!isStopping &&
+                  preview != null &&
+                  widget.initialBudget != null) ...[
                 const SizedBox(height: 16),
                 _BudgetUsageSummary(
                   actual: priced && preview.actualValued
@@ -839,6 +1075,14 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
                 onTap: _pickMonth,
                 help: '从该月起持续生效，直到同一类别设置新的月份预算。',
               ),
+              if (!isStopping)
+                _BudgetEditorRow(
+                  icon: Icons.event_repeat_rounded,
+                  title: '生效周期',
+                  value: stopNextMonth ? '仅本月生效（下月停用）' : '持续沿用',
+                  onTap: _pickDurationMode,
+                  help: '持续沿用会自动继承到后续月份；选择仅本月生效会在下月自动归 0 停用，适合生日、节日等单月预算。',
+                ),
               _BudgetEditorRow(
                 icon: Icons.notifications_none_rounded,
                 title: '提醒阈值',
@@ -855,13 +1099,15 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
                         color: financePaletteOf(context).seed,
                       ),
                       title: const Text('结转规则'),
-                      value: rollover,
-                      onChanged: (value) => setState(() => rollover = value),
+                      value: !isStopping && !stopNextMonth && rollover,
+                      onChanged: isStopping || stopNextMonth
+                          ? null
+                          : (value) => setState(() => rollover = value),
                     ),
                   ),
                   const CompassHelpButton(
                     title: '结转规则',
-                    message: '未用完的预算会加到下个月。超支的金额会扣减下个月的预算。',
+                    message: '未用完的预算会加到下个月。超支的金额会扣减下个月的预算。停用或仅本月生效时不向后结转。',
                   ),
                 ],
               ),
@@ -876,13 +1122,25 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
                               preview.nextCarried, preview.nextCarriedValued),
                           displayAmount(preview.nextEffective,
                               preview.nextEffectiveValued),
+                          nextMonthDisabled: preview.nextMonthDisabled,
+                          nextParentOwnerLabel: categoryId == null
+                              ? null
+                              : () {
+                                  final nextMonth =
+                                      shiftBudgetMonthKey(effectiveMonthKey, 1);
+                                  final owner = repository.parentBudgetOwnerFor(
+                                      categoryId!, nextMonth);
+                                  return owner == null
+                                      ? null
+                                      : budgetCategoryLabel(repository, owner);
+                                }(),
                         ),
                 icon: const Icon(Icons.trending_up_rounded),
                 label: const Text('预览下月预算'),
               ),
               const SizedBox(height: 28),
               CompassPrimaryButton(
-                label: '保存更改',
+                label: isStopping ? '确认停用预算' : '保存更改',
                 onPressed: saving ? null : _save,
               ),
             ],
@@ -897,13 +1155,79 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
     final budget = draft;
     if (budget == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请选择支出类别并输入大于 0 的有效预算。')),
+        const SnackBar(content: Text('请选择支出类别并输入大于或等于 0 的有效预算。')),
       );
       return;
     }
+    final upserts = <Budget>[budget];
+    final deleteIds = <String>[];
+    if (budget.isActiveRule) {
+      final nextMonth = shiftBudgetMonthKey(effectiveMonthKey, 1);
+      final existingNext =
+          widget.repository.exactBudgetRuleAt(budget.categoryId, nextMonth);
+      if (stopNextMonth) {
+        upserts.add(Budget(
+          id: existingNext?.id ?? buildId('budget'),
+          categoryId: budget.categoryId,
+          monthKey: nextMonth,
+          amount: 0,
+          currency: budget.currency,
+          alertThreshold: budget.alertThreshold,
+          rolloverEnabled: false,
+        ));
+      } else if (initialStopNextMonth &&
+          existingNext != null &&
+          existingNext.isDeactivated) {
+        deleteIds.add(existingNext.id);
+      }
+    }
     setState(() => saving = true);
-    await saveBudgetDraft(context, budget, widget.persist);
+    await saveBudgetPlan(
+      context,
+      budget,
+      upserts: upserts,
+      deleteIds: deleteIds,
+      applyChanges: widget.applyChanges,
+      persist: widget.persist,
+    );
     if (mounted) setState(() => saving = false);
+  }
+
+  Future<void> _pickDurationMode() async {
+    final nextLabel =
+        _monthLabel(shiftBudgetMonthKey(effectiveMonthKey, 1));
+    final selected = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Text('选择生效周期', style: Theme.of(sheetContext).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            ListTile(
+              title: const Text('持续沿用'),
+              subtitle: const Text('后续月份继续沿用此预算，直到设置新规则'),
+              trailing: !stopNextMonth ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(sheetContext, false),
+            ),
+            ListTile(
+              title: const Text('仅本月生效（下月停用）'),
+              subtitle: Text('将在 $nextLabel 自动归 0 停用，不向后结转'),
+              trailing: stopNextMonth ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(sheetContext, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() {
+        stopNextMonth = selected;
+        if (stopNextMonth) rollover = false;
+      });
+    }
   }
 
   Future<void> _pickCategory() async {
@@ -934,8 +1258,14 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
       ),
     );
     if (selected != null && mounted) {
-      setState(() => categoryId =
-          categoryOptions.any((c) => c.id == selected.id) ? selected.id : null);
+      setState(() {
+        categoryId = categoryOptions.any((c) => c.id == selected.id)
+            ? selected.id
+            : null;
+        stopNextMonth =
+            _nextMonthHasDeactivation(categoryId, effectiveMonthKey);
+        initialStopNextMonth = stopNextMonth;
+      });
     }
   }
 
@@ -975,6 +1305,9 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
       setState(() {
         effectiveMonthKey = monthKeyFromDate(selected);
         if (!categoryOptions.any((c) => c.id == categoryId)) categoryId = null;
+        stopNextMonth =
+            _nextMonthHasDeactivation(categoryId, effectiveMonthKey);
+        initialStopNextMonth = stopNextMonth;
       });
     }
   }
@@ -1010,9 +1343,19 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
   }
 
   Future<void> _showNextMonthPreview(
-      String base, String projectedCarry, String nextEffective) async {
+    String base,
+    String projectedCarry,
+    String nextEffective, {
+    bool nextMonthDisabled = false,
+    String? nextParentOwnerLabel,
+  }) async {
     final month = _monthDateFromKey(effectiveMonthKey);
     final nextMonth = DateTime(month.year, month.month + 1);
+    final body = nextMonthDisabled
+        ? nextParentOwnerLabel != null
+            ? '下月状态：已停用独立预算\n支出将自动归入「$nextParentOwnerLabel」预算\n基础预算：0\n预计结转：0'
+            : '下月状态：已停用独立预算\n基础预算：0\n预计结转：0'
+        : '基础预算：$base\n预计结转：$projectedCarry\n预计可用：$nextEffective';
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1022,7 +1365,7 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
           message: '按当前实际与预计支出计算，月底前仍会随交易变化。',
         ),
         content: Text(
-          '基础预算：$base\n预计结转：$projectedCarry\n预计可用：$nextEffective',
+          body,
           style: const TextStyle(fontFeatures: compassTabularFigures),
         ),
         actions: [
@@ -1710,6 +2053,69 @@ class _BudgetEditorInputRow extends StatelessWidget {
           ],
         ),
       );
+}
+
+class _StoppedBudgetRow extends StatelessWidget {
+  const _StoppedBudgetRow({
+    required this.repository,
+    required this.rule,
+    required this.monthKey,
+    required this.onRestore,
+  });
+
+  final FinanceRepository repository;
+  final Budget rule;
+  final String monthKey;
+  final VoidCallback onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final name = budgetCategoryLabel(repository, rule.categoryId);
+    final parentId = repository.parentBudgetOwnerFor(rule.categoryId, monthKey);
+    final subtitle = parentId != null
+        ? '${_monthLabel(rule.monthKey)}起停用 · 已并入 ${budgetCategoryLabel(repository, parentId)}'
+        : '${_monthLabel(rule.monthKey)}起停用';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          CompassIconBadge(
+            icon: categoryIcon(repository.categoryHierarchy.byId[rule.categoryId]),
+            size: 36,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(color: palette.textMuted),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onRestore,
+            child: const Text('恢复'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 int _budgetDecimals(double amount) =>

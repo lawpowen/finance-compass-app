@@ -123,11 +123,19 @@ function createBudgetQuery(snapshot, categories, asOf, convert, categoryPath) {
   }
   for (const list of rules.values()) list.sort((a,b) => a.month - b.month);
   const ownership = new Map();
+  function activeRuleAt(id, month) {
+    const list = rules.get(id);
+    if (!list) return null;
+    const i = upperBound(list, 'month', month) - 1;
+    if (i < 0) return null;
+    const rule = list[i];
+    return rule.native > 0 ? { rule, index: i } : null;
+  }
   function budgetOwner(id, month) {
     if (!ownership.has(month)) ownership.set(month, new Map());
     const cache = ownership.get(month);
     const path = [];
-    while (id && !cache.has(id) && (rules.get(id)?.[0]?.month ?? Infinity) > month) {
+    while (id && !cache.has(id) && !activeRuleAt(id, month)) {
       path.push(id);
       id = categories.get(id)?.parent_id;
     }
@@ -163,13 +171,13 @@ function createBudgetQuery(snapshot, categories, asOf, convert, categoryPath) {
     const rows = [];
     let totalLimit = 0, totalActual = 0, complete = true;
     for (const [id,list] of rules) {
-      let i = upperBound(list, 'month', month) - 1;
-      if (i < 0) continue;
-      const rule = list[i];
+      const active = activeRuleAt(id, month);
+      if (!active) continue;
+      const { rule } = active;
       let end = month, limit = rule.amount;
-      // Walk price/switch changes, not calendar months.
-      i = upperBound(list, 'month', month - 1) - 1;
-      while (i >= 0 && list[i].rollover) {
+      // Walk price/switch changes, not calendar months. Stop at any deactivation (native <= 0).
+      let i = upperBound(list, 'month', month - 1) - 1;
+      while (i >= 0 && list[i].native > 0 && list[i].rollover) {
         const span = list[i--];
         limit = limit == null || span.amount == null ? null : limit + (end - span.month) * span.amount;
         end = span.month;

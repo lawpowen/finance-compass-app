@@ -141,10 +141,10 @@ class _BudgetFormDialogState extends State<BudgetFormDialog> {
                 FinanceTextField(
                   isAmount: true,
                   controller: amountController,
-                  label: '预算金额',
+                  label: '预算金额（填 0 表示从该月起停用）',
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  validator: _numberRequired,
+                  validator: _nonNegativeRequired,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -220,18 +220,26 @@ class _BudgetFormDialogState extends State<BudgetFormDialog> {
     final sameRule = initial != null &&
         initial.categoryId == categoryId &&
         initial.monthKey == monthController.text.trim();
+    final amount = double.parse(amountController.text.trim());
     final budget = Budget(
       id: sameRule ? initial.id : buildId('budget'),
       categoryId: categoryId!,
       monthKey: monthController.text.trim(),
-      amount: double.parse(amountController.text.trim()),
+      amount: amount,
       currency: currency,
       alertThreshold: double.parse(thresholdController.text.trim()),
-      rolloverEnabled: rolloverEnabled,
+      rolloverEnabled: amount > 0 ? rolloverEnabled : false,
     );
     setState(() => saving = true);
     await saveBudgetDraft(context, budget, widget.persist);
     if (mounted) setState(() => saving = false);
+  }
+
+  String? _nonNegativeRequired(String? value) {
+    final number = double.tryParse(value?.trim() ?? '');
+    return number == null || !number.isFinite || number < 0
+        ? '请输入大于或等于 0 的有效数字'
+        : null;
   }
 
   String? _numberRequired(String? value) {

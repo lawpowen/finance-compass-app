@@ -1,5 +1,13 @@
 # 测试与质量
 
+## 按指定月份停用预算与单月预算（Web 41，本地验证）
+
+2026-12-27，本地完成按月停用独立预算与「仅本月生效（下月停用）」实现与回归验证（待部署至 Homelab）。`flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 565 项通过、2 项条件跳过、0 失败（含新增 3 项预算停用/单月/恢复用例）；Node 服务端测试 111 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+- `test/budget_hierarchy_allocation_test.dart` 覆盖：子类别（如 `sport`）从指定月份起以 `amount = 0` 停用后，历史月份（如 2026-12）的独立额度与结转保持不变，目标月（2027-01）起自动并入父类别（`personal care`）预算；单月预算（如生日月 `others`）在次月停用且下月预览返回 `nextMonthDisabled = true`；更晚月份重新启用时断开历史结转链；已归档支出类别仍可追加停用规则。
+- `test/budgets_v2_screen_test.dart` 覆盖：在预算详情页从继承月份点击「从 YYYY年M月 起停用」并确认后，类别移入「已停用预算」并提示已并入父预算，切换至上月仍保留原预算，点击「恢复」可撤销停用；在预算编辑器选择「仅本月生效（下月停用）」后原子写入当月预算与次月 `amount = 0` 停用规则。
+- `server/ai-ledger-context.test.mjs` 覆盖：服务端 AI 账本预算查询对停用规则排除活跃统计、子类别支出向上归属父预算、历史月份保留及重新启用断开结转链，与前端 `BudgetLedger` 保持一致。
+
 ## 持久化多会话 AI 对话与 Compose 防呆（Web 40）
 
 2026-12-25，Web 40 提交 `eef903d` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build web sync` 自动叠加 `compose.yml` + `compose.agy.yml` 同步更新 `web` 与 `sync`，原账本卷与宿主机 `agy-bridge` 保持不变）。Windows 本地项目固定 Flutter 3.44.1 静态分析 0 error、0 warning（`--no-fatal-infos` 退出码 0）；Flutter 全仓测试 562 项通过、2 项条件跳过、0 失败；Node 全仓测试 131 项通过、1 项 Linux 文件权限条件跳过、0 失败。

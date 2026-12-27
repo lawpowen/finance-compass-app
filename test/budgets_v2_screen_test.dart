@@ -474,6 +474,157 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'stopping an inherited child budget merges it into parent and can be restored without altering prior month',
+      (tester) async {
+    tester.view.physicalSize = const Size(720, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final now = DateTime.now();
+    final currentMonth = monthKeyFromDate(now);
+    final previousMonth = monthKeyFromDate(DateTime(now.year, now.month - 1));
+    var repo = await FinanceRepository.load(db);
+    repo = await repo.addAccount(const Account(
+        id: 'cash',
+        name: 'Cash',
+        currency: 'MYR',
+        accountType: AccountType.cash,
+        reportGroup: ReportGroup.cash,
+        currentBalance: 2000));
+    repo = await repo.addCategory(const Category(
+        id: 'care', name: 'Personal Care', type: CategoryType.expense));
+    repo = await repo.addCategory(const Category(
+        id: 'sport',
+        name: 'Sport',
+        type: CategoryType.expense,
+        parentId: 'care'));
+    repo = await repo.applyBudgetChanges(upserts: [
+      Budget(
+          id: 'care-prev',
+          categoryId: 'care',
+          monthKey: previousMonth,
+          amount: 300),
+      Budget(
+          id: 'sport-prev',
+          categoryId: 'sport',
+          monthKey: previousMonth,
+          amount: 300),
+    ]);
+    repo = await repo.addTransaction(FinanceTransaction(
+        id: 'sport-tx',
+        accountId: 'cash',
+        categoryId: 'sport',
+        merchant: 'Gym',
+        type: TransactionType.expense,
+        amount: 80,
+        currency: 'MYR',
+        transactionDate: now));
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        financeRepositoryProvider
+            .overrideWith(() => _TestRepositoryNotifier(repo)),
+      ],
+      child: MaterialApp(
+        theme: buildFinanceTheme(AppThemeStyle.abyss),
+        home: Scaffold(body: BudgetsV2Screen(repository: repo)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(InkWell, 'Personal Care / Sport').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('起停用'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Personal Care'), findsWidgets);
+    expect(find.textContaining('更早月份的历史预算与结转保持不变'), findsOneWidget);
+    await tester.tap(find.text('确认停用'));
+    await tester.pumpAndSettle();
+
+    // Stopped section appears in current month and shows parent merge.
+    expect(find.text('已停用预算'), findsOneWidget);
+    expect(find.textContaining('已并入 Personal Care'), findsOneWidget);
+
+    // Previous month still has Sport active (total = 600).
+    await tester.tap(find.byTooltip('上个月'));
+    await tester.pumpAndSettle();
+    expect(find.text('已停用预算'), findsNothing);
+    expect(find.text('MYR 600'), findsOneWidget);
+
+    // Return to current month and restore Sport.
+    await tester.tap(find.byTooltip('下个月'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复预算'));
+    await tester.pumpAndSettle();
+    expect(find.text('已停用预算'), findsNothing);
+    expect(
+        (await FinanceRepository.load(db))
+            .activeBudgetsForMonth(currentMonth)
+            .map((b) => b.categoryId),
+        unorderedEquals(['care', 'sport']));
+  });
+
+  testWidgets(
+      'single-month budget mode creates an active rule and stops automatically next month',
+      (tester) async {
+    tester.view.physicalSize = const Size(720, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final now = DateTime.now();
+    final currentMonth = monthKeyFromDate(now);
+    final nextMonth = monthKeyFromDate(DateTime(now.year, now.month + 1));
+    var repo = await FinanceRepository.load(db);
+    repo = await repo.addCategory(const Category(
+        id: 'others', name: 'Others', type: CategoryType.expense));
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        financeRepositoryProvider
+            .overrideWith(() => _TestRepositoryNotifier(repo)),
+      ],
+      child: MaterialApp(
+        theme: buildFinanceTheme(AppThemeStyle.abyss),
+        home: Scaffold(body: BudgetsV2Screen(repository: repo)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('调整'));
+    await tester.pumpAndSettle();
+    await enterAmount(tester, find.byType(TextField).first, '500');
+    await tester.tap(find.text('生效周期'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅本月生效（下月停用）'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('预览下月预算'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已停用独立预算'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存更改'));
+    await tester.pumpAndSettle();
+
+    final reloaded = await FinanceRepository.load(db);
+    expect(reloaded.activeBudgetsForMonth(currentMonth).single.amount, 500);
+    expect(reloaded.activeBudgetsForMonth(nextMonth), isEmpty);
+    expect(reloaded.deactivatedBudgetsForMonth(nextMonth).single.categoryId,
+        'others');
+
+    // Navigating to next month shows Others in stopped section.
+    await tester.tap(find.byTooltip('下个月'));
+    await tester.pumpAndSettle();
+    expect(find.text('已停用预算'), findsOneWidget);
+    expect(find.text('Others'), findsOneWidget);
+  });
 }
 
 Future<void> _selectBudgetMonth(WidgetTester tester, String label) async {

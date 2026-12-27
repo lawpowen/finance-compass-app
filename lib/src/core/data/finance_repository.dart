@@ -2678,17 +2678,25 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     return refresh();
   }
 
-  Future<FinanceRepository> addBudget(Budget budget) async {
-    if (!_isValidMonthKey(budget.monthKey)) {
-      throw FormatException('预算月份格式无效：${budget.monthKey}');
+  Future<FinanceRepository> addBudget(Budget budget) =>
+      applyBudgetChanges(upserts: [budget]);
+
+  Future<FinanceRepository> applyBudgetChanges({
+    List<Budget> upserts = const [],
+    List<String> deleteIds = const [],
+  }) async {
+    for (final budget in upserts) {
+      if (!_isValidMonthKey(budget.monthKey)) {
+        throw FormatException('预算月份格式无效：${budget.monthKey}');
+      }
+      if (!budget.amount.isFinite ||
+          budget.amount < 0 ||
+          !budget.alertThreshold.isFinite ||
+          budget.alertThreshold <= 0) {
+        throw const FormatException('预算金额或提醒阈值无效。');
+      }
     }
-    if (!budget.amount.isFinite ||
-        budget.amount < 0 ||
-        !budget.alertThreshold.isFinite ||
-        budget.alertThreshold <= 0) {
-      throw const FormatException('预算金额或提醒阈值无效。');
-    }
-    await database.upsertBudget(budget);
+    await database.applyBudgetChanges(upserts: upserts, deleteIds: deleteIds);
     return refresh();
   }
 
