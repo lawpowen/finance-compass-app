@@ -872,38 +872,50 @@ class _HistoricalCreditCardBanner extends StatelessWidget {
   final VoidCallback onReturnCurrent;
 
   @override
-  Widget build(BuildContext context) => Container(
-        key: const Key('credit-card-historical-banner'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: financePaletteOf(context).expense.withValues(alpha: .14),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.history_rounded,
-              color: financePaletteOf(context).expense,
-              size: 20,
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final now = DateTime.now();
+    final currentMonthEnd =
+        DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
+    final isFuture = cutoffDate.isAfter(currentMonthEnd);
+    final accent = isFuture ? palette.seed : palette.expense;
+    return Container(
+      key: const Key('credit-card-historical-banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isFuture ? Icons.event_available_rounded : Icons.history_rounded,
+            color: accent,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isFuture
+                  ? '未来统计 · 截至 ${cutoffDate.year}年${cutoffDate.month}月末'
+                  : '历史统计 · 截至 ${cutoffDate.year}年${cutoffDate.month}月末',
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '历史统计 · 截至 ${cutoffDate.year}年${cutoffDate.month}月末',
-              ),
-            ),
-            const CompassHelpButton(
-              title: '信用卡历史统计',
-              message: '月末账单和消费记录为只读。切换到当前后可调整账期、编辑交易和记录还款。',
-            ),
-            TextButton(
-              key: const Key('credit-card-return-current'),
-              onPressed: onReturnCurrent,
-              child: const Text('切换到当前'),
-            ),
-          ],
-        ),
-      );
+          ),
+          CompassHelpButton(
+            title: isFuture ? '信用卡未来统计' : '信用卡历史统计',
+            message: isFuture
+                ? '未来月末账单和已录入消费记录为只读。切换到当前后可调整账期、编辑交易和记录还款。'
+                : '月末账单和消费记录为只读。切换到当前后可调整账期、编辑交易和记录还款。',
+          ),
+          TextButton(
+            key: const Key('credit-card-return-current'),
+            onPressed: onReturnCurrent,
+            child: const Text('切换到当前'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _BillingTimeline extends StatelessWidget {

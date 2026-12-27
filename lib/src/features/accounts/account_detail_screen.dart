@@ -793,25 +793,37 @@ class _HistoricalCutoffBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final now = DateTime.now();
+    final currentMonthEnd = DateTime(now.year, now.month + 1, 0, 23, 59, 59, 999);
+    final isFuture = cutoffDate.isAfter(currentMonthEnd);
+    final accent = isFuture ? palette.seed : palette.expense;
     return Container(
       key: const Key('account-detail-historical-banner'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: palette.expense.withValues(alpha: .12),
+        color: accent.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          Icon(Icons.history_rounded, size: 20, color: palette.expense),
+          Icon(
+            isFuture ? Icons.event_available_rounded : Icons.history_rounded,
+            size: 20,
+            color: accent,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '历史统计 · 截至 ${cutoffDate.year}年${cutoffDate.month}月末 · 只读',
+              isFuture
+                  ? '未来统计 · 截至 ${cutoffDate.year}年${cutoffDate.month}月末 · 只读'
+                  : '历史统计 · 截至 ${cutoffDate.year}年${cutoffDate.month}月末 · 只读',
             ),
           ),
-          const CompassHelpButton(
-            title: '账户历史统计',
-            message: '余额、流水和资产按所选月末统计。切换到当前后可编辑账户和交易。',
+          CompassHelpButton(
+            title: isFuture ? '账户未来统计' : '账户历史统计',
+            message: isFuture
+                ? '余额、流水和资产按所选未来月末统计（含已录入的实际交易与快照，不含计划交易）。切换到当前后可编辑账户和交易。'
+                : '余额、流水和资产按所选月末统计。切换到当前后可编辑账户和交易。',
           ),
           TextButton(
             key: const Key('account-detail-return-current'),

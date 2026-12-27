@@ -45,8 +45,10 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
     final repository = widget.repository;
     final now = _now;
     final cutoffDate = _endOfMonth(selectedCutoffMonth);
-    final isHistorical = selectedCutoffMonth.year != now.year ||
-        selectedCutoffMonth.month != now.month;
+    final currentMonth = DateTime(now.year, now.month);
+    final isPast = selectedCutoffMonth.isBefore(currentMonth);
+    final isFuture = selectedCutoffMonth.isAfter(currentMonth);
+    final isNonCurrentCutoff = isPast || isFuture;
     final sheet = repository.balanceSheetAt(cutoffDate);
     final totalAssets = sheet.assets;
     final creditLiability = sheet.cardDebt;
@@ -54,7 +56,8 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
     final creditCardCredit = sheet.cardCredit;
     final liabilities = sheet.liabilities;
     final netAssets = sheet.netWorth;
-    final historicalCutoff = isHistorical ? cutoffDate : null;
+    final detailCutoff = isNonCurrentCutoff ? cutoffDate : null;
+    final goalCutoff = isPast ? cutoffDate : null;
     final baseCurrency = repository.baseCurrency;
     final visibleAccounts = _accountsForGroup(repository, selectedGroup).where(
         (account) =>
@@ -62,7 +65,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
             account.loanStartDate == null ||
             !account.loanStartDate!.isAfter(cutoffDate));
     final goalSummaries =
-        repository.assetGoalSummaries(cutoffDate: historicalCutoff);
+        repository.assetGoalSummaries(cutoffDate: goalCutoff);
     final featuredGoal =
         goalSummaries.cast<AssetGoalProgressSummary?>().firstWhere(
               (item) => item != null && !item.isReached,
@@ -95,7 +98,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               IconButton(
                 key: const Key('asset-goals-entry'),
                 tooltip: '资产目标',
-                onPressed: () => _openAssetGoals(context, historicalCutoff),
+                onPressed: () => _openAssetGoals(context, goalCutoff),
                 icon: const CompassIconBadge(
                   icon: Icons.flag_outlined,
                   size: 38,
@@ -104,7 +107,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               ),
               const SizedBox(width: 6),
             ],
-            if (!isHistorical) ...[
+            if (!isNonCurrentCutoff) ...[
               accountManagement,
               const SizedBox(width: 10),
               if (desktop)
@@ -272,7 +275,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
         final assetGoals = CompassCard(
           key: const Key('asset-goals-card'),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          onTap: () => _openAssetGoals(context, historicalCutoff),
+          onTap: () => _openAssetGoals(context, goalCutoff),
           child: Row(
             children: [
               const CompassIconBadge(
@@ -389,17 +392,20 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               ),
             ),
           ),
-          if (isHistorical) ...[
+          if (isNonCurrentCutoff) ...[
             const SizedBox(height: 8),
             Align(
               alignment:
                   desktop ? AlignmentDirectional.centerStart : Alignment.center,
               child: Container(
-                key: const Key('account-historical-cutoff-banner'),
+                key: Key(isFuture
+                    ? 'account-future-cutoff-banner'
+                    : 'account-historical-cutoff-banner'),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: palette.expense.withValues(alpha: .12),
+                  color: (isFuture ? palette.seed : palette.expense)
+                      .withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Wrap(
@@ -409,15 +415,19 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                   children: [
                     CompassHelpHeading(
                       title: Text(
-                        '历史统计 · 截至 ${selectedCutoffMonth.year}年${selectedCutoffMonth.month}月末',
+                        isFuture
+                            ? '未来统计 · 截至 ${selectedCutoffMonth.year}年${selectedCutoffMonth.month}月末'
+                            : '历史统计 · 截至 ${selectedCutoffMonth.year}年${selectedCutoffMonth.month}月末',
                         style: TextStyle(
-                          color: palette.expense,
+                          color: isFuture ? palette.seed : palette.expense,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      label: '历史统计',
-                      message: '余额和负债统计截至所选月份末。进入账户详情后可查看当时的记录，返回本月即可继续编辑或记账。',
+                      label: isFuture ? '未来统计' : '历史统计',
+                      message: isFuture
+                          ? '余额和负债统计截至所选未来月份末，包含截至该月末已录入的实际交易、资产快照和生效贷款（不含计划交易）。返回本月即可继续编辑或记账。'
+                          : '余额和负债统计截至所选月份末。进入账户详情后可查看当时的记录，返回本月即可继续编辑或记账。',
                     ),
                     InkWell(
                       borderRadius: BorderRadius.circular(10),
@@ -502,12 +512,12 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                 account: account,
                 repository: repository,
                 cutoffDate: cutoffDate,
-                billingDate: isHistorical ? cutoffDate : now,
-                isHistorical: isHistorical,
+                billingDate: isNonCurrentCutoff ? cutoffDate : now,
+                isHistorical: isNonCurrentCutoff,
                 onTap: () => _openAccount(
                   context,
                   account,
-                  cutoffDate: isHistorical ? cutoffDate : null,
+                  cutoffDate: detailCutoff,
                 ),
               ),
             ],
@@ -516,7 +526,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
             CompassSettingsRow(
               icon: Icons.calendar_month_outlined,
               title: '管理信用卡账期',
-              onTap: () => _manageCreditCards(context, historicalCutoff),
+              onTap: () => _manageCreditCards(context, detailCutoff),
             ),
           ],
         ];
@@ -599,73 +609,95 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
       };
 
   Future<void> _selectCutoffMonth(BuildContext context) async {
-    final months = _availableCutoffMonths();
+    final pastAndCurrent = _availablePastAndCurrentCutoffMonths();
+    final futureMonths = _availableFutureCutoffMonths();
+    var selectedTab = selectedCutoffMonth.isAfter(_currentMonth) ? 1 : 0;
     final selected = await showModalBottomSheet<DateTime>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: .72,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '选择统计截止月份',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+        child: StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final months = selectedTab == 0 ? pastAndCurrent : futureMonths;
+            return FractionallySizedBox(
+              heightFactor: .72,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '选择统计截止月份',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext, _currentMonth);
+                          },
+                          child: const Text('返回本月'),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(sheetContext),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(sheetContext, _currentMonth);
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: CompassSegmentedControl(
+                      labels: const ['历史与本月', '未来月份'],
+                      selectedIndex: selectedTab,
+                      onChanged: (index) =>
+                          setSheetState(() => selectedTab = index),
+                    ),
+                  ),
+                  compassHairline,
+                  Expanded(
+                    child: ListView.separated(
+                      key: const Key('account-cutoff-month-list'),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                      itemCount: months.length,
+                      separatorBuilder: (_, __) => compassHairline,
+                      itemBuilder: (_, index) {
+                        final month = months[index];
+                        final isSelected =
+                            month.year == selectedCutoffMonth.year &&
+                                month.month == selectedCutoffMonth.month;
+                        final isCurrent = month.year == _currentMonth.year &&
+                            month.month == _currentMonth.month;
+                        return ListTile(
+                          key: Key(
+                              'account-cutoff-${month.year}-${month.month}'),
+                          leading: const CompassIconBadge(
+                            icon: Icons.calendar_month_outlined,
+                            size: 38,
+                            outlined: true,
+                          ),
+                          title: Text(isCurrent
+                              ? '${month.year}年${month.month}月（本月）'
+                              : '${month.year}年${month.month}月'),
+                          trailing: Icon(
+                            isSelected
+                                ? Icons.check_circle_rounded
+                                : Icons.chevron_right_rounded,
+                            color: isSelected
+                                ? financePaletteOf(context).seed
+                                : financePaletteOf(context).textMuted,
+                          ),
+                          onTap: () => Navigator.pop(sheetContext, month),
+                        );
                       },
-                      child: const Text('返回本月'),
                     ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(sheetContext),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              compassHairline,
-              Expanded(
-                child: ListView.separated(
-                  key: const Key('account-cutoff-month-list'),
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                  itemCount: months.length,
-                  separatorBuilder: (_, __) => compassHairline,
-                  itemBuilder: (_, index) {
-                    final month = months[index];
-                    final selected = month.year == selectedCutoffMonth.year &&
-                        month.month == selectedCutoffMonth.month;
-                    return ListTile(
-                      key: Key('account-cutoff-${month.year}-${month.month}'),
-                      leading: const CompassIconBadge(
-                        icon: Icons.calendar_month_outlined,
-                        size: 38,
-                        outlined: true,
-                      ),
-                      title: Text('${month.year}年${month.month}月'),
-                      trailing: Icon(
-                        selected
-                            ? Icons.check_circle_rounded
-                            : Icons.chevron_right_rounded,
-                        color: selected
-                            ? financePaletteOf(context).seed
-                            : financePaletteOf(context).textMuted,
-                      ),
-                      onTap: () => Navigator.pop(sheetContext, month),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -673,10 +705,11 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
     setState(() => selectedCutoffMonth = selected);
   }
 
-  List<DateTime> _availableCutoffMonths() {
+  List<DateTime> _availablePastAndCurrentCutoffMonths() {
     final now = _now;
+    final currentMonth = DateTime(now.year, now.month);
     final candidates = <DateTime>[
-      DateTime(now.year, now.month),
+      currentMonth,
       ...repository.transactions.map(
         (item) => DateTime(
           item.transactionDate.year,
@@ -694,19 +727,64 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               item.loanTrackingStartDate!.month,
             ),
           ),
+      ...repository.accounts
+          .where((item) => item.loanStartDate != null)
+          .map(
+            (item) => DateTime(
+              item.loanStartDate!.year,
+              item.loanStartDate!.month,
+            ),
+          ),
     ];
-    candidates
-        .removeWhere((item) => item.isAfter(DateTime(now.year, now.month)));
+    candidates.removeWhere((item) => item.isAfter(currentMonth));
     candidates.sort();
     final first = candidates.first;
     final result = <DateTime>[];
     var cursor = DateTime(first.year, first.month);
-    final last = DateTime(now.year, now.month);
-    while (!cursor.isAfter(last)) {
+    while (!cursor.isAfter(currentMonth)) {
       result.add(cursor);
       cursor = DateTime(cursor.year, cursor.month + 1);
     }
     return result.reversed.toList();
+  }
+
+  List<DateTime> _availableFutureCutoffMonths() {
+    final now = _now;
+    final currentMonth = DateTime(now.year, now.month);
+    final minFutureEnd = DateTime(now.year, now.month + 24);
+    final maxFutureEnd = DateTime(now.year, now.month + 120);
+    var last = minFutureEnd;
+    final futureCandidates = <DateTime>[
+      ...repository.transactions.map(
+        (item) => DateTime(
+          item.transactionDate.year,
+          item.transactionDate.month,
+        ),
+      ),
+      ...repository.snapshots.map(
+        (item) => DateTime(item.snapshotDate.year, item.snapshotDate.month),
+      ),
+      ...repository.accounts
+          .where((item) => item.loanStartDate != null)
+          .map(
+            (item) => DateTime(
+              item.loanStartDate!.year,
+              item.loanStartDate!.month,
+            ),
+          ),
+    ];
+    for (final month in futureCandidates) {
+      if (month.isAfter(last)) {
+        last = month.isAfter(maxFutureEnd) ? maxFutureEnd : month;
+      }
+    }
+    final result = <DateTime>[];
+    var cursor = DateTime(currentMonth.year, currentMonth.month + 1);
+    while (!cursor.isAfter(last)) {
+      result.add(cursor);
+      cursor = DateTime(cursor.year, cursor.month + 1);
+    }
+    return result;
   }
 
   Future<void> _editAccount(BuildContext context) async {

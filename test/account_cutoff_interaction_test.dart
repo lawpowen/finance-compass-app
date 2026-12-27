@@ -296,6 +296,127 @@ void main() {
     expect(find.textContaining('历史统计 · 截至'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'account cutoff selector allows selecting future months and updates balances and detail banners',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final now = DateTime.now();
+    final nextMonth = DateTime(now.year, now.month + 1);
+    final twoMonthsLater = DateTime(now.year, now.month + 2);
+    var repo = await FinanceRepository.load(database);
+    repo = await repo.addAccount(const Account(
+      id: 'bank',
+      name: 'Bank',
+      accountType: AccountType.bankSaving,
+      reportGroup: ReportGroup.cash,
+      currency: 'MYR',
+      initialBalance: 1000,
+      currentBalance: 1000,
+    ));
+    repo = await repo.addAccount(const Account(
+      id: 'card',
+      name: 'Card A',
+      accountType: AccountType.creditCard,
+      reportGroup: ReportGroup.credit,
+      currency: 'MYR',
+      creditLimit: 5000,
+      statementDay: 12,
+      paymentDueDay: 24,
+      initialBalance: -100,
+      currentBalance: -100,
+    ));
+    repo = await repo.addAccount(Account(
+      id: 'future-loan',
+      name: 'Future Loan',
+      accountType: AccountType.loan,
+      reportGroup: ReportGroup.credit,
+      currency: 'MYR',
+      initialBalance: -500,
+      currentBalance: -500,
+      loanStartDate: DateTime(nextMonth.year, nextMonth.month, 1),
+    ));
+    repo = await repo.addTransactions([
+      FinanceTransaction(
+        id: 'future-installment',
+        type: TransactionType.expense,
+        accountId: 'card',
+        amount: 300,
+        currency: 'MYR',
+        transactionDate: DateTime(twoMonthsLater.year, twoMonthsLater.month, 10),
+      ),
+      FinanceTransaction(
+        id: 'future-planned',
+        type: TransactionType.expense,
+        accountId: 'bank',
+        amount: 50,
+        currency: 'MYR',
+        status: TransactionStatus.planned,
+        transactionDate: DateTime(nextMonth.year, nextMonth.month, 15),
+      ),
+    ]);
+
+    final activeRepo = repo;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        financeRepositoryProvider
+            .overrideWith(() => _HistoryRepository(activeRepo)),
+      ],
+      child: MaterialApp(
+        theme: buildFinanceTheme(AppThemeStyle.abyss),
+        home: Scaffold(body: AccountsV2Screen(repository: repo)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Current month: 1000 bank - 100 card = 900 (future installment & future loan excluded).
+    expect(
+      tester.widget<Text>(find.byKey(const Key('accounts-net-worth'))).data,
+      'MYR 900.00',
+    );
+
+    await tester.tap(find.byKey(const Key('account-cutoff-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('未来月份'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(
+        Key('account-cutoff-${twoMonthsLater.year}-${twoMonthsLater.month}')));
+    await tester.pumpAndSettle();
+
+    // Two months later: 1000 bank - 400 card - 500 future loan = 100 (planned 50 excluded).
+    expect(
+      find.byKey(const Key('account-future-cutoff-banner')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('未来统计 · 截至'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('accounts-net-worth'))).data,
+      'MYR 100.00',
+    );
+
+    // Detail screen shows future banner instead of historical label.
+    await tester.tap(find.text('Card A'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('未来统计 · 截至'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+
+    // Return to current month restores 900.
+    await tester.tap(find.text('返回本月'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('account-future-cutoff-banner')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('accounts-net-worth'))).data,
+      'MYR 900.00',
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _HistoryRepository extends FinanceRepositoryNotifier {
