@@ -1,5 +1,12 @@
 # 测试与质量
 
+## 账户统计截止支持选择未来月份（Web 44）
+
+2026-12-27，Web 44 提交 `05567ba` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 568 项通过、2 项条件跳过、0 失败。
+
+- `test/account_cutoff_interaction_test.dart` 新增回归覆盖：点击「统计截止」切换至「未来月份」并选择未来 2 个月末后，横幅展示「未来统计 · 截至 YYYY年M月末」，未来信用卡分期支出与未来起始贷款计入净资产与分类统计，同时排除 `planned` 计划交易；进入账户详情页确认横幅文案为「未来统计 · 截至 YYYY年M月末」；点击「返回本月」恢复当前月统计。
+- 线上核验：`finance-compass-web-1`（`6d93fcdf809d`）与 `finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`，保留 `agy_hydrogen` / `gemini-4-hydrogen-low` 与 `/run/finance-agy/chat.sock`）运行正常，`finance-compass-agy@lawpowen.service` 处于 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync44`，公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`870d15615c1b2a1aa349ac7103068009075a238280c1a0ef9b2974a8e28c778f`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web44-05567ba58b32`。
+
 ## 预算历史修改覆盖后续规则与生效规则记录（Web 43）
 
 2026-12-27，Web 43 提交 `40e86f8` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 567 项通过、2 项条件跳过、0 失败。

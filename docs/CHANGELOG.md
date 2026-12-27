@@ -1,5 +1,18 @@
 # 变更记录
 
+## Web 44（2026-12-27）
+
+Homelab 已部署前端提交 `05567ba`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync44`，主程序 SHA-256 `870d15615c1b2a1aa349ac7103068009075a238280c1a0ef9b2974a8e28c778f`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### 账户统计截止支持选择未来月份
+
+- **行为**：账户页顶部「统计截止」选择器升级为「历史与本月 / 未来月份」两栏切换，除保留原有历史月份与「本月」外，现可向未来选择至少 24 个月（若存在更晚的已入账未来分期、余额快照或贷款起始月则自动延伸，上限 120 个月）。切换到未来月份后，资产与负债总额、账户余额、信用卡已用额度、借入贷款本金与账户详情页均按所选未来月末自动重算，并显示「未来统计 · 截至 YYYY年M月末」提示横幅与「返回本月」按钮；明确包含截至该月末已记录的实际交易/分期、余额快照与生效贷款，不包含「计划中（planned）」交易，且资产目标进度仍按当前日期统计。
+- **设计**：复用既有 `AccountBalanceCalculator` / `AccountLedger` 的 `asOf` 截止计算能力，仅更新 `accounts_v2_screen.dart` 截止月份弹窗与横幅逻辑以及 `account_detail_screen.dart`、`credit_card_detail_screen.dart`、`loan_detail_screen.dart` 的未来截止横幅文案与配色，无数据库 schema 或同步协议变更；PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync44`。
+- **安全与运维**：通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新前端 `web` 容器，原 `sync` 容器、`agy_hydrogen` 桥接与 SQLite 账本卷保持运行。
+- **文档**：同步更新 `docs/SYSTEM_REQUIREMENTS.md`、`docs/MODULE_DESIGN.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 568 项通过、2 项条件跳过、0 失败；Homelab 健康检查 HTTP 200，本地与公网 `service-worker.js`（`sync44`）及 `main.dart.js` SHA-256 一致，`sync` 与 `agy` 桥接保持健康运行。
+- **限制**：未来统计仅统计截至目标月末已入账的实际记录（含未来分期、快照与生效贷款），不将 `planned` 计划交易计入账户余额。
+
 ## Web 43（2026-12-27）
 
 Homelab 已部署前端提交 `40e86f8`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync43`，主程序 SHA-256 `31d766e5213b6ceb63af25753982bab0e4e5030b74fbc20b90340dafdbd70cba`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
