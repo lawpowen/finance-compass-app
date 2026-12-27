@@ -1,8 +1,10 @@
 # 测试与质量
 
-## 按指定月份停用预算与单月预算（Web 41，本地验证）
+## 按指定月份停用预算与单月预算（Web 41）
 
-2026-12-27，本地完成按月停用独立预算与「仅本月生效（下月停用）」实现与回归验证（待部署至 Homelab）。`flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 565 项通过、2 项条件跳过、0 失败（含新增 3 项预算停用/单月/恢复用例）；Node 服务端测试 111 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+2026-12-27，Web 41 提交 `0b8ec19` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build web sync` 自动叠加 `compose.yml` + `compose.agy.yml` 同步更新 `web` 与 `sync`，原账本卷与宿主机 `agy-bridge` 保持不变）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 565 项通过、2 项条件跳过、0 失败（含新增 3 项预算停用/单月/恢复用例）；Node 服务端测试 111 项通过、1 项 Linux 文件权限条件跳过、0 失败。
+
+上线前已执行在线备份 `/data/backups/ledger-pre-web41-20261227T103208Z.sqlite3`（`PRAGMA integrity_check = ok`，`user_version = 2`，`ledger`: `id=1 rev=439, id=2 rev=196, id=3 rev=0`, `operations=635`）。切换后 `finance-compass-agy@lawpowen.service` 处于 `active`，`finance-compass-sync-1`（`e69dca0ffa4f`）健康运行并保留 `/var/lib/finance-compass-agy-lawpowen -> /run/finance-agy` 挂载及 `FINANCE_AI_PROVIDER=agy_hydrogen`、`FINANCE_AI_MODEL=gemini-4-hydrogen-low`、`FINANCE_AI_GATE_MODEL=gemini-4-hydrogen-low`、`FINANCE_AI_AGY_SOCKET=/run/finance-agy/chat.sock` 配置；`finance-compass-web-1`（`3113771915ce`）运行正常；`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200；本地与公网 `https://finance-compass.tail43a542.ts.net/service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync41`，公网 `main.dart.js` 与容器内 `/srv/main.dart.js` 的 SHA-256 一致，为 `3f7aae005eadfc6e8d490d4e8fc1fcceaa7bf21046ece6568f9a4542038c538b`。线上 SQLite 校验 `PRAGMA integrity_check = ok`、`user_version = 2`、`foreign_key_check = []`，账本修订连续（`id=1 rev=439, id=2 rev=196, id=3 rev=0`, `operations=635`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web41-0b8ec1997bd5`。
 
 - `test/budget_hierarchy_allocation_test.dart` 覆盖：子类别（如 `sport`）从指定月份起以 `amount = 0` 停用后，历史月份（如 2026-12）的独立额度与结转保持不变，目标月（2027-01）起自动并入父类别（`personal care`）预算；单月预算（如生日月 `others`）在次月停用且下月预览返回 `nextMonthDisabled = true`；更晚月份重新启用时断开历史结转链；已归档支出类别仍可追加停用规则。
 - `test/budgets_v2_screen_test.dart` 覆盖：在预算详情页从继承月份点击「从 YYYY年M月 起停用」并确认后，类别移入「已停用预算」并提示已并入父预算，切换至上月仍保留原预算，点击「恢复」可撤销停用；在预算编辑器选择「仅本月生效（下月停用）」后原子写入当月预算与次月 `amount = 0` 停用规则。

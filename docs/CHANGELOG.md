@@ -1,15 +1,17 @@
 # 变更记录
 
-## 2026-12-27（Web 41，本地已验证，待部署至 Homelab）
+## Web 41（2026-12-27）
+
+Homelab 已部署提交 `0b8ec19`（通过 `deploy/sync/homelab-compose.sh` 同步更新 `web` 与 `sync`，`finance-compass-shell-consent-v0.10.1-sync41`，主程序 SHA-256 `3f7aae005eadfc6e8d490d4e8fc1fcceaa7bf21046ece6568f9a4542038c538b`，`agy_hydrogen` / `gemini-4-hydrogen-low` 与原账本卷保持运行）。
 
 ### 按指定月份停用预算与单月预算支持
 
 - **行为**：支持在不修改历史月份与历史结转的前提下，从指定月份起停用某个类别的独立预算（例如将子类别 `sport` 从下月起停用，使其支出自动并入父类别 `personal care` 的合并预算；或将仅在生日月生效的 `others` 预算设为「仅本月生效」，下月自动归 0 停用）。预算详情页提供「从 YYYY年M月 起停用」/「仅本月生效（下月停用）」入口；预算编辑器支持直接填 `0` 停用以及「生效周期（持续沿用 / 仅本月生效）」选择器；预算页在当月存在停用规则时展示「已停用预算」列表并支持恢复/撤销。
 - **设计**：复用既有 `budgets.amount = 0`（且 `rollover_enabled = false`）作为从 `month_key` 起生效的停用规则，沿用 SQLite v9 与完整备份 JSON v3，无需数据库迁移；更新 `BudgetLedger`、`AppDatabase.applyBudgetChanges`、`FinanceRepository`、`BudgetMutations` 与服务端 `server/ai-ledger-context.mjs`，使停用月份自动从活跃预算排除、子类别支出向上归属最近有效父预算、且重新启用时断开历史结转链；PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync41`（`Web 41`）。
-- **安全与运维**：无新增外部依赖或数据库结构变更，兼容现有 v3 同步校验（`server/snapshot.mjs`）与旧备份；上线 Homelab 时须同步更新 `web` 与 `sync` 容器（使用 `sh deploy/sync/homelab-compose.sh up -d --build web sync`），确保 AI 理财助手与前端对停用预算的统计口径一致。
+- **安全与运维**：无新增外部依赖或数据库结构变更，兼容现有 v3 同步校验（`server/snapshot.mjs`）与旧备份；上线前已通过在线备份 `/data/backups/ledger-pre-web41-20261227T103208Z.sqlite3` 验证并同步更新 `web` 与 `sync` 容器。
 - **文档**：同步更新 `docs/SYSTEM_REQUIREMENTS.md`、`docs/DATA_DESIGN.md`、`docs/MODULE_DESIGN.md`、`docs/UI_REFERENCE.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
-- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 565 项通过、2 项条件跳过、0 失败（含新增按月停用合并父预算、单月自动停用、恢复及归档类别停用用例）；Node 服务端测试 111 项通过、1 项条件跳过、0 失败（含 `server/ai-ledger-context.test.mjs` 新增停用与重新启用结转用例）。
-- **限制**：尚未推送至 GitHub 与部署到 Homelab；旧版本尚未升级的客户端仍将 `amount = 0` 的规则视为 0 元预算，需随 `web` 与 `sync` 一并更新。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 565 项通过、2 项条件跳过、0 失败；Node 服务端测试 111 项通过、1 项条件跳过、0 失败；Homelab 健康检查 HTTP 200、公网 `service-worker.js`（`sync41`）与 `main.dart.js` SHA-256 校验通过、SQLite 完整性与修订连续性校验通过。
+- **限制**：未升级的旧客户端会将 `amount = 0` 的规则视为 0 元预算，需刷新 PWA 至 `sync41` 或更新原生端。
 
 ## Web 40（2026-12-25）
 
