@@ -1,5 +1,18 @@
 # 变更记录
 
+## Web 43（2026-12-27）
+
+Homelab 已部署前端提交 `40e86f8`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync43`，主程序 SHA-256 `31d766e5213b6ceb63af25753982bab0e4e5030b74fbc20b90340dafdbd70cba`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### 预算历史修改覆盖后续规则与生效规则记录时间线
+
+- **行为**：编辑历史月份预算（如 2026年4月）且该类别在更晚月份（如 2026年6月）已存在规则时，预算编辑器内联提示后续规则明细，并支持一键切换「覆盖后续规则，一直沿用」（保存时自动删除更晚月份的旧规则，使本次修改的预算与结转一路连续生效至今）；同时保留默认的「保留后续规则」以免误删已规划变更。预算详情页新增「生效规则记录」时间线卡片，列出该类别全部生效节点（标注「当前沿用」「后续生效」与结转状态），支持直接点击编辑或单独删除任一节点。
+- **设计**：`BudgetLedger.preview` 新增 `overrideFutureRules` 参数以在预览下月预算时实时忽略被覆盖的后续规则；保存时通过 `AppDatabase.applyBudgetChanges` 在单笔事务内原子更新目标月份规则并删除后续旧规则，无数据库 schema 或 JSON v3 变更；PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync43`。
+- **安全与运维**：仅更新前端 `web` 容器，沿用原 `sync` 容器、`agy_hydrogen` 桥接与 SQLite 账本卷。
+- **文档**：同步更新 `docs/DATA_DESIGN.md`、`docs/MODULE_DESIGN.md`、`docs/UI_REFERENCE.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 567 项通过、2 项条件跳过、0 失败；Homelab 健康检查 HTTP 200，公网 `service-worker.js`（`sync43`）与 `main.dart.js` SHA-256 一致，`sync` 与 `agy` 桥接保持健康运行。
+- **限制**：默认保持「保留后续规则」以防止误删后续计划，需整体覆盖时在编辑页一键切换即可。
+
 ## Web 42（2026-12-27）
 
 Homelab 已部署前端提交 `fc90825`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync42`，主程序 SHA-256 `3bc3a7ac433ee5540bef1becbb4b37cf20ffe486f42cdfdf708f2b9ee1ce533a`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。

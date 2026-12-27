@@ -1,5 +1,12 @@
 # 测试与质量
 
+## 预算历史修改覆盖后续规则与生效规则记录（Web 43）
+
+2026-12-27，Web 43 提交 `40e86f8` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 567 项通过、2 项条件跳过、0 失败。
+
+- `test/budgets_v2_screen_test.dart` 新增回归覆盖：详情页展示「生效规则记录」时间线（含「当前沿用」与「后续生效」标记），编辑 2026年4月预算时检测到 2026年6月已有规则并内联提示，点击「改为覆盖后续规则，一直沿用」保存后原子删除 2026年6月旧规则，2026年4月新金额（500）一路结转至 2026年6月（有效预算 1500）。
+- 线上核验：`finance-compass-web-1`（`7f9309c00f69`）与 `finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`，保留 `agy_hydrogen` / `gemini-4-hydrogen-low` 与 `/run/finance-agy/chat.sock`）运行正常，`finance-compass-agy@lawpowen.service` 处于 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync43`，公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`31d766e5213b6ceb63af25753982bab0e4e5030b74fbc20b90340dafdbd70cba`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web43-40e86f800bdb`。
+
 ## 版本信息页手动检查更新与精简外链/二维码（Web 42）
 
 2026-12-27，Web 42 提交 `fc90825` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 566 项通过、2 项条件跳过、0 失败；`node --check web/pwa_bootstrap.js` 与 `node --check web/service-worker.js` 均通过。
