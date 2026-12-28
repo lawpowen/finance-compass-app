@@ -1,5 +1,20 @@
 # 变更记录
 
+## Web 45（2026-12-28）
+
+Homelab 已部署前端提交 `836c419`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync45`，主程序 SHA-256 `292b0abaa7b3e8f8a11d6a0ea97bcceff3f8f80bc13dad8d67405937ba57abd8`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### PWA 哈希增量更新提速与核心计算引擎性能优化
+
+- **行为**：PWA 版本更新与首次安装大幅减负：从 `CORE` 预缓存移除 Dart2JS 发布包不使用的 6 份 `skwasm`/`wimp` WASM 运行时（首装立减约 11.7 MB），并通过构建期 SHA-256 清单 `precache-hashes.json` 在版本升级时零流量复用旧缓存中未变动的大体量字体（`MiSans-Regular.ttf`、`MisansTC-Regular.ttf`）、CanvasKit 引擎、SQLite WASM 与回退字体，跨版本更新仅需增量拉取变更文件（如 `main.dart.js`），并以 6 路并发重试代替一次性全量并发；同时全面提速账户余额、资产负债表、净资产历史、月度现金流、信用卡账单及页面交互流畅度。
+- **设计**：
+  - 构建与缓存：`tool/build_web.sh` 与 `tool/build_web.ps1` 构建期生成 `precache-hashes.json`；`web/service-worker.js` 按清单哈希跨壳复用未变资源并升级至 `finance-compass-shell-consent-v0.10.1-sync45`；`deploy/sync/Caddyfile` 与 `deploy/selfhost/Caddyfile` 将 `/precache-hashes.json` 纳入 `no-cache, no-store, must-revalidate`，并为 `/fonts/*` 配置 `max-age=31536000, immutable`、为 `/canvaskit/*`、`/assets/*`、`/icons/*`、`/sqlite3.wasm`、`/drift_worker.js` 配置 `public, max-age=86400`。
+  - 计算与渲染：`AccountValuationBook` 引入排序数组二分查找 + `Float64List` 前缀和与 `balanceAt` 缓存（`O(log S + log M)`）；`FinanceRepository` 消除 getter 重复 `List.unmodifiable` 拷贝，新增 `O(1)` 账户查表、按月/按账户交易桶（含 `transactionsForMonth`）及 `balanceSheetAt`、`totalAssetHistory`、`assetGoalSummaries`、月度实际现金流/收支合计与信用卡账单覆盖金额的同修订 memoization；`buildCreditCardPaymentReminders` 按卡单遍分桶；`compassMoney` 复用静态千分位正则；`TransactionsV2Screen`、`BudgetsV2Screen` 与 `AccountsV2Screen` 补齐按月桶/视图级缓存。
+- **安全与运维**：仅更新前端 `web` 容器，无数据库 schema、同步协议或认证变更；原 `sync` 容器、`agy_hydrogen` 桥接与 SQLite 账本卷保持运行。
+- **文档**：同步更新 `docs/ARCHITECTURE.md`、`docs/SECURITY_AND_OPERATIONS.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 570 项通过、2 项条件跳过、0 失败；Node 全仓测试 136 项通过、3 项条件跳过、0 失败（含新增 4 项 `service_worker.test.mjs` 用例）；Homelab `caddy validate` 通过、健康检查 HTTP 200、公网 `service-worker.js`（`sync45`）、`precache-hashes.json`、`/fonts/*` 长期缓存头及 `main.dart.js` SHA-256 全部校验通过。
+- **限制**：从不含 `precache-hashes.json` 的旧版（如 `sync44`）首次升级到 `sync45` 时仍需拉取一次 `CORE` 并写入清单（已减少 11.7 MB 并复用 102 份回退字体），从 `sync45` 升级至后续所有版本起将全程生效全量哈希零流量复用。
+
 ## Web 44（2026-12-27）
 
 Homelab 已部署前端提交 `05567ba`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync44`，主程序 SHA-256 `870d15615c1b2a1aa349ac7103068009075a238280c1a0ef9b2974a8e28c778f`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。

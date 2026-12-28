@@ -1,5 +1,13 @@
 # 测试与质量
 
+## PWA 哈希增量更新与核心计算性能优化（Web 45）
+
+2026-12-28，Web 45 提交 `836c419` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 570 项通过、2 项条件跳过、0 失败；Node 全仓测试 136 项通过、3 项条件跳过、0 失败。
+
+- `test/service_worker.test.mjs` 新增 4 项回归用例：验证 `CORE` 省略无用 `skwasm`/`wimp` 运行时、升级时哈希未变的 `CORE` 大文件与回退字体零网络请求直接复用、字体或清单哈希变动时精准重拉，以及预缓存失败时原子回滚清理半成品缓存；同步更新 `test/web_delivery_contract_test.dart` 契约断言。
+- `test/repository_performance_test.dart` 新增 2 项回归与性能用例：验证 `AccountValuationBook.balanceAt` 二分查找 + 前缀和在现金、投资（多资产快照）、信用卡及贷款（含未生效前截止）上与 `projection().balance` 精确一致；在 2,400 笔跨 24 个月合成账本上验证按月交易桶排序、月度收支与信用卡抵扣现金流一致，以及 200 次高频热路径组合查询在 memoization 下极速完成。
+- 线上核验：`finance-compass-web-1`（`d7b82b8bf0d6`）通过 `caddy validate`、`finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`，保留 `agy_hydrogen` / `gemini-4-hydrogen-low` 与 `/run/finance-agy/chat.sock`）运行正常，`finance-compass-agy@lawpowen.service` 为 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync45`，公网 `/precache-hashes.json` 返回 HTTP 200（`no-cache, no-store, must-revalidate`，31 项哈希），`/fonts/*` 返回 `public, max-age=31536000, immutable`，公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`292b0abaa7b3e8f8a11d6a0ea97bcceff3f8f80bc13dad8d67405937ba57abd8`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web45-836c4197c436`。
+
 ## 账户统计截止支持选择未来月份（Web 44）
 
 2026-12-27，Web 44 提交 `05567ba` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 568 项通过、2 项条件跳过、0 失败。
