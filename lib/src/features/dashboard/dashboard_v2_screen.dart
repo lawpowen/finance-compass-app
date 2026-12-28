@@ -89,6 +89,22 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
     final monthlyNet = monthlyIncome - monthlyExpense;
     final savingsRate =
         monthlyIncome > 0 ? (monthlyNet / monthlyIncome * 100).round() : null;
+    final prevMonthKey = monthKeyFromDate(DateTime(now.year, now.month - 1));
+    final prevMonthEnd = DateTime(now.year, now.month, 0, 23, 59, 59, 999);
+    final prevNetWorth = repository.balanceSheetAt(prevMonthEnd).netWorth;
+    final prevMonthlyIncome = repository.totalIncomeForMonth(prevMonthKey);
+    final prevMonthlyExpense = repository.totalExpenseForMonth(prevMonthKey);
+    final netWorthMomDelta =
+        prevNetWorth != 0 ? netWorth - prevNetWorth : null;
+    final incomeMomRate = prevMonthlyIncome > 0
+        ? (monthlyIncome - prevMonthlyIncome) / prevMonthlyIncome
+        : null;
+    final expenseMomRate = prevMonthlyExpense > 0
+        ? (monthlyExpense - prevMonthlyExpense) / prevMonthlyExpense
+        : null;
+    final netMomDelta = (prevMonthlyIncome > 0 || prevMonthlyExpense > 0)
+        ? monthlyNet - (prevMonthlyIncome - prevMonthlyExpense)
+        : null;
     final activeReminders = showRepayments
         ? repository
             .creditCardPaymentReminders(asOf: now)
@@ -197,6 +213,10 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
       monthlyExpense: monthlyExpense,
       monthlyNet: monthlyNet,
       savingsRate: savingsRate,
+      netWorthMomDelta: netWorthMomDelta,
+      incomeMomRate: incomeMomRate,
+      expenseMomRate: expenseMomRate,
+      netMomDelta: netMomDelta,
       activeReminders: activeReminders,
       closingCards: closingCards,
       liquid: liquid,
@@ -873,6 +893,10 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
           monthlyExpense: monthlyExpense,
           monthlyNet: monthlyNet,
           savingsRate: savingsRate,
+          netWorthMomDelta: data.netWorthMomDelta,
+          incomeMomRate: data.incomeMomRate,
+          expenseMomRate: data.expenseMomRate,
+          netMomDelta: data.netMomDelta,
           onOpenAccounts: openAccounts,
           onOpenTransactions: openTransactions,
         );
@@ -972,12 +996,33 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
     bool planned = false,
   }) async {
     final now = DateTime.now();
+    Future<bool> saveNew(TransactionFormResult result) async {
+      if (!mounted) return false;
+      final mutations = ref.read(transactionMutationsProvider.notifier);
+      try {
+        if (result.transactions.length == 1) {
+          await mutations.addTransaction(result.transactions.first);
+        } else {
+          await mutations.addTransactions(result.transactions);
+        }
+        return true;
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('保存失败：$error')),
+          );
+        }
+        return false;
+      }
+    }
+
     final result = await Navigator.of(context).push<TransactionFormResult>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => TransactionComposerPage(
           repository: repository,
           editExisting: editExisting,
+          onSaveAndContinue: editExisting ? null : saveNew,
           draft: draft ??
               (planned
                   ? FinanceTransaction(
@@ -1023,6 +1068,10 @@ class _DashboardKpiStrip extends StatelessWidget {
     required this.monthlyExpense,
     required this.monthlyNet,
     required this.savingsRate,
+    this.netWorthMomDelta,
+    this.incomeMomRate,
+    this.expenseMomRate,
+    this.netMomDelta,
     required this.onOpenAccounts,
     required this.onOpenTransactions,
   });
@@ -1036,16 +1085,45 @@ class _DashboardKpiStrip extends StatelessWidget {
   final double monthlyExpense;
   final double monthlyNet;
   final int? savingsRate;
+  final double? netWorthMomDelta;
+  final double? incomeMomRate;
+  final double? expenseMomRate;
+  final double? netMomDelta;
   final VoidCallback onOpenAccounts;
   final VoidCallback onOpenTransactions;
+
+  static String _formatMomPercent(double rate) {
+    final pct = (rate * 100).round();
+    if (pct == 0) return '较上月持平';
+    return '较上月 ${pct > 0 ? '+' : ''}$pct%';
+  }
+
+  static String? _formatMomAmount(double? delta) {
+    if (delta == null) return null;
+    final parts = moneyDisplayParts(delta, decimals: 0);
+    if (parts.sign == 0) return null;
+    final amount = compassMoney(
+      delta.abs(),
+      decimals: 0,
+      showCurrency: false,
+    );
+    return '较上月 ${parts.sign > 0 ? '+' : '-'}$amount';
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final netWorthDeltaLabel = _formatMomAmount(netWorthMomDelta);
+    final netDeltaLabel = _formatMomAmount(netMomDelta);
     final cards = [
       _DashboardKpiCard(
         key: const Key('dashboard-kpi-net-worth'),
         label: '净资产',
+        deltaKey: const Key('dashboard-kpi-net-worth-mom'),
+        deltaLabel: netWorthDeltaLabel,
+        deltaColor: netWorthMomDelta == null
+            ? null
+            : (netWorthMomDelta! >= 0 ? palette.income : palette.expense),
         value: compassMoney(netWorth, currency: baseCurrency, decimals: 0),
         subtitle:
             '资产 ${compassMoney(totalAssets, currency: baseCurrency, decimals: 0)} · 负债 ${compassMoney(debt, currency: baseCurrency, decimals: 0)}',
@@ -1057,6 +1135,14 @@ class _DashboardKpiStrip extends StatelessWidget {
       _DashboardKpiCard(
         key: const Key('dashboard-kpi-income'),
         label: '本月收入',
+        deltaKey: const Key('dashboard-kpi-income-mom'),
+        deltaLabel:
+            incomeMomRate == null ? null : _formatMomPercent(incomeMomRate!),
+        deltaColor: incomeMomRate == null
+            ? null
+            : (incomeMomRate! > 0
+                ? palette.income
+                : (incomeMomRate! < 0 ? palette.warning : palette.textMuted)),
         value: compassMoney(monthlyIncome, currency: baseCurrency, decimals: 0),
         subtitle: '实际入账',
         valueColor: monthlyIncome > 0 ? palette.income : palette.textMuted,
@@ -1065,6 +1151,14 @@ class _DashboardKpiStrip extends StatelessWidget {
       _DashboardKpiCard(
         key: const Key('dashboard-kpi-expense'),
         label: '本月支出',
+        deltaKey: const Key('dashboard-kpi-expense-mom'),
+        deltaLabel:
+            expenseMomRate == null ? null : _formatMomPercent(expenseMomRate!),
+        deltaColor: expenseMomRate == null
+            ? null
+            : (expenseMomRate! < 0
+                ? palette.income
+                : (expenseMomRate! > 0 ? palette.expense : palette.textMuted)),
         value:
             compassMoney(monthlyExpense, currency: baseCurrency, decimals: 0),
         subtitle: '消费支出',
@@ -1074,6 +1168,11 @@ class _DashboardKpiStrip extends StatelessWidget {
       _DashboardKpiCard(
         key: const Key('dashboard-kpi-net'),
         label: '本月结余',
+        deltaKey: const Key('dashboard-kpi-net-mom'),
+        deltaLabel: netDeltaLabel,
+        deltaColor: netMomDelta == null
+            ? null
+            : (netMomDelta! >= 0 ? palette.income : palette.expense),
         value:
             '${monthlyNet > 0 ? '+ ' : ''}${compassMoney(monthlyNet, currency: baseCurrency, decimals: 0)}',
         subtitle: savingsRate == null ? '收支差额' : '结余率 $savingsRate%',
@@ -1124,6 +1223,9 @@ class _DashboardKpiCard extends StatelessWidget {
     required this.subtitle,
     required this.valueColor,
     required this.onTap,
+    this.deltaKey,
+    this.deltaLabel,
+    this.deltaColor,
   });
 
   final String label;
@@ -1131,6 +1233,9 @@ class _DashboardKpiCard extends StatelessWidget {
   final String subtitle;
   final Color valueColor;
   final VoidCallback onTap;
+  final Key? deltaKey;
+  final String? deltaLabel;
+  final Color? deltaColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1142,7 +1247,41 @@ class _DashboardKpiCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: textTheme.bodySmall),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall,
+                ),
+              ),
+              if (deltaLabel != null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        deltaLabel!,
+                        key: deltaKey,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: deltaColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: compassTabularFigures,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
@@ -1383,6 +1522,10 @@ class _DashboardViewData {
     required this.monthlyExpense,
     required this.monthlyNet,
     required this.savingsRate,
+    required this.netWorthMomDelta,
+    required this.incomeMomRate,
+    required this.expenseMomRate,
+    required this.netMomDelta,
     required this.activeReminders,
     required this.closingCards,
     required this.liquid,
@@ -1413,6 +1556,10 @@ class _DashboardViewData {
   final double monthlyExpense;
   final double monthlyNet;
   final int? savingsRate;
+  final double? netWorthMomDelta;
+  final double? incomeMomRate;
+  final double? expenseMomRate;
+  final double? netMomDelta;
   final List<CreditCardPaymentReminder> activeReminders;
   final List<Account> closingCards;
   final double liquid;

@@ -988,6 +988,36 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
   }) async {
     final opening = repository;
     final scope = ProviderScope.containerOf(context, listen: false);
+    Future<bool> saveNew(TransactionFormResult result) async {
+      if (!mounted) return false;
+      if (!identical(opening.database, repository.database)) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('账本已切换，请重新选择交易。')),
+          );
+        }
+        return false;
+      }
+      final mutations = ref.read(transactionMutationsProvider.notifier);
+      try {
+        if (result.transactions.length == 1) {
+          await mutations.addTransaction(result.transactions.first,
+              expectedDatabase: opening.database);
+        } else {
+          await mutations.addTransactions(result.transactions,
+              expectedDatabase: opening.database);
+        }
+        return true;
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('保存失败：$error')),
+          );
+        }
+        return false;
+      }
+    }
+
     final result = await Navigator.of(context).push<TransactionFormResult>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -998,6 +1028,7 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
             draft: draft,
             editExisting: editExisting,
             title: title,
+            onSaveAndContinue: editExisting ? null : saveNew,
           ),
         ),
       ),

@@ -25,6 +25,7 @@ class TransactionComposerPage extends StatefulWidget {
     this.title,
     this.allowRecurringGeneration = true,
     this.isPresetDefinition = false,
+    this.onSaveAndContinue,
   });
 
   final FinanceRepository repository;
@@ -33,6 +34,7 @@ class TransactionComposerPage extends StatefulWidget {
   final String? title;
   final bool allowRecurringGeneration;
   final bool isPresetDefinition;
+  final Future<bool> Function(TransactionFormResult result)? onSaveAndContinue;
 
   @override
   State<TransactionComposerPage> createState() =>
@@ -58,6 +60,9 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
   bool _isAutoSettingToAmount = false;
   bool _toAmountEditedByUser = false;
   bool _showValidation = false;
+  bool _savingAnother = false;
+  bool _pickingTemplate = false;
+  int _savedContinueCount = 0;
   final _scrollController = ScrollController();
   final _primaryErrorKey = GlobalKey();
   final _transferErrorKey = GlobalKey();
@@ -163,9 +168,25 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      widget.title ?? (widget.editExisting ? '编辑交易' : '新增交易'),
-                      style: Theme.of(context).textTheme.titleLarge,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.title ??
+                                (widget.editExisting ? '编辑交易' : '新增交易'),
+                            style: Theme.of(context).textTheme.titleLarge,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_savedContinueCount > 0) ...[
+                          const SizedBox(width: 8),
+                          CompassStatusBadge(
+                            key: const Key('composer-saved-count-badge'),
+                            label: '已连记 $_savedContinueCount 笔',
+                            color: financePaletteOf(context).income,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   TextButton(
@@ -196,18 +217,56 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                       },
               ),
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: _applyTemplate,
-                  icon: const CompassIconBadge(
-                    icon: Icons.bolt_rounded,
-                    outlined: true,
-                    size: 26,
-                  ),
-                  label: const Text('套用模板'),
-                ),
-              ),
+              Builder(builder: (context) {
+                final quickTemplates = !widget.editExisting &&
+                        !widget.isPresetDefinition &&
+                        !_pickingTemplate
+                    ? _availableTemplates().take(6).toList()
+                    : const <TransactionTemplate>[];
+                return Row(
+                  children: [
+                    if (quickTemplates.isNotEmpty)
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final template in quickTemplates)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ActionChip(
+                                    key: Key(
+                                        'composer-quick-template-${template.id}'),
+                                    avatar: const Icon(Icons.bolt_rounded,
+                                        size: 16),
+                                    label: Text(
+                                      '${template.name} · ${template.amount.toMoneyDecimal()}',
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    onPressed: () =>
+                                        _applySelectedTemplate(template),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    TextButton.icon(
+                      onPressed: _applyTemplate,
+                      icon: const CompassIconBadge(
+                        icon: Icons.bolt_rounded,
+                        outlined: true,
+                        size: 26,
+                      ),
+                      label: const Text('套用模板'),
+                    ),
+                  ],
+                );
+              }),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -423,7 +482,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          for (final item in _categoriesForType(type).take(6))
+                          for (final item in _quickCategoriesForType(type))
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: ChoiceChip(
@@ -555,9 +614,29 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                 ),
                 const SizedBox(height: 12),
               ],
+              if (!widget.editExisting &&
+                  !widget.isPresetDefinition &&
+                  widget.onSaveAndContinue != null) ...[
+                OutlinedButton.icon(
+                  key: const Key('composer-save-and-continue'),
+                  onPressed: _savingAnother ? null : _submitAndContinue,
+                  icon: const Icon(Icons.add_task_rounded),
+                  label: Text(
+                    _savingAnother
+                        ? '正在保存…'
+                        : (_savedContinueCount > 0
+                            ? '保存并再记一笔（已连记 $_savedContinueCount 笔）'
+                            : '保存并再记一笔'),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               CompassPrimaryButton(
                 label: widget.editExisting ? '保存修改' : '保存交易',
-                onPressed: _submit,
+                onPressed: _savingAnother ? null : _submit,
               ),
             ],
           ),
@@ -571,6 +650,44 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
           originalCategoryId: widget.editExisting && widget.draft?.type == value
               ? widget.draft?.categoryId
               : null);
+
+  List<Category> _quickCategoriesForType(TransactionType value) {
+    final options = _categoriesForType(value);
+    if (options.length <= 1) return options;
+    final now = DateTime.now();
+    final recent30 = now.subtract(const Duration(days: 30));
+    final recent90 = now.subtract(const Duration(days: 90));
+    final recentScores = <String, int>{};
+    final allTimeScores = <String, int>{};
+    for (final tx in repository.transactions) {
+      final cid = tx.categoryId;
+      if (tx.type != value || cid == null) continue;
+      allTimeScores[cid] = (allTimeScores[cid] ?? 0) + 1;
+      if (!tx.transactionDate.isBefore(recent30)) {
+        recentScores[cid] = (recentScores[cid] ?? 0) + 2;
+      } else if (!tx.transactionDate.isBefore(recent90)) {
+        recentScores[cid] = (recentScores[cid] ?? 0) + 1;
+      }
+    }
+    final scores = recentScores.isNotEmpty ? recentScores : allTimeScores;
+    if (scores.isEmpty) return options.take(6).toList();
+    final indexById = {
+      for (var i = 0; i < options.length; i++) options[i].id: i,
+    };
+    final ranked = [...options]..sort((a, b) {
+        final byScore = (scores[b.id] ?? 0).compareTo(scores[a.id] ?? 0);
+        return byScore != 0 ? byScore : indexById[a.id]!.compareTo(indexById[b.id]!);
+      });
+    final top = ranked.take(6).toList();
+    if (categoryId != null && !top.any((item) => item.id == categoryId)) {
+      final selected = options.where((item) => item.id == categoryId).firstOrNull;
+      if (selected != null) {
+        if (top.length >= 6) top.removeLast();
+        top.add(selected);
+      }
+    }
+    return top;
+  }
 
   String? _draftCategory(TransactionType value, String? id,
       {bool keepOriginal = false, bool newEntry = false}) {
@@ -790,33 +907,19 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     if (value != null) setState(() => categoryId = value.id);
   }
 
-  Future<void> _applyTemplate() async {
+  List<TransactionTemplate> _availableTemplates() {
     final lockedInstallment = widget.editExisting && _isStructuredLoanPayment;
     final matchLoan = widget.editExisting && _unallocatedSplit != null;
-    List<TransactionTemplate> availableTemplates() =>
-        repository.transactionTemplates.where((template) {
-          if (!lockedInstallment && !matchLoan) return true;
-          return template.toAccountId == toAccountId &&
-              template.loanInstallmentNumber != null &&
-              (!lockedInstallment ||
-                  template.loanInstallmentNumber == loanInstallmentNumber);
-        }).toList();
-    if (availableTemplates().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(lockedInstallment || matchLoan
-                ? '没有与这笔还款匹配的贷款分期模板。'
-                : '还没有快速模板，请先在规则中心建立。')),
-      );
-      return;
-    }
-    final selected = await _pickFromSheet<TransactionTemplate>(
-      title: '套用模板',
-      items: availableTemplates,
-      label: (item) =>
-          '${item.name} · ${item.currency} ${item.amount.toMoneyDecimal()}',
-    );
-    if (selected == null || !mounted) return;
+    return repository.transactionTemplates.where((template) {
+      if (!lockedInstallment && !matchLoan) return true;
+      return template.toAccountId == toAccountId &&
+          template.loanInstallmentNumber != null &&
+          (!lockedInstallment ||
+              template.loanInstallmentNumber == loanInstallmentNumber);
+    }).toList();
+  }
+
+  void _applySelectedTemplate(TransactionTemplate selected) {
     setState(() {
       type = selected.type;
       status = selected.status;
@@ -847,6 +950,34 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     _updateTransferEstimate(
       force: selected.toAmount == null || _isSameCurrencyTransfer,
     );
+  }
+
+  Future<void> _applyTemplate() async {
+    final lockedInstallment = widget.editExisting && _isStructuredLoanPayment;
+    final matchLoan = widget.editExisting && _unallocatedSplit != null;
+    if (_availableTemplates().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(lockedInstallment || matchLoan
+                ? '没有与这笔还款匹配的贷款分期模板。'
+                : '还没有快速模板，请先在规则中心建立。')),
+      );
+      return;
+    }
+    setState(() => _pickingTemplate = true);
+    TransactionTemplate? selected;
+    try {
+      selected = await _pickFromSheet<TransactionTemplate>(
+        title: '套用模板',
+        items: _availableTemplates,
+        label: (item) =>
+            '${item.name} · ${item.currency} ${item.amount.toMoneyDecimal()}',
+      );
+    } finally {
+      if (mounted) setState(() => _pickingTemplate = false);
+    }
+    if (selected == null || !mounted) return;
+    _applySelectedTemplate(selected);
   }
 
   Future<T?> _pickFromSheet<T>({
@@ -988,8 +1119,8 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
             event.logicalKey != LogicalKeyboardKey.numpadEnter) ||
         (!keyboard.isControlPressed && !keyboard.isMetaPressed) ||
         keyboard.isAltPressed ||
-        keyboard.isShiftPressed ||
         !mounted ||
+        _savingAnother ||
         !TickerMode.of(context) ||
         ModalRoute.of(context)?.isCurrent != true ||
         _isComposing(merchantController) ||
@@ -999,6 +1130,15 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     final navigator = Navigator.of(context);
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     if (rootNavigator != navigator && rootNavigator.canPop()) {
+      return KeyEventResult.ignored;
+    }
+    if (keyboard.isShiftPressed) {
+      if (!widget.editExisting &&
+          !widget.isPresetDefinition &&
+          widget.onSaveAndContinue != null) {
+        unawaited(_submitAndContinue());
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
     _submit();
@@ -1097,19 +1237,19 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     });
   }
 
-  void _submit() {
-    if (ModalRoute.of(context)?.isCurrent != true) return;
+  TransactionFormResult? _buildValidatedResult() {
+    if (ModalRoute.of(context)?.isCurrent != true) return null;
     if (categoryId != null && _category(categoryId) == null) {
       setState(() => categoryId = null);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('所选类别已变更，请重新选择类别或确认为未分类。')),
       );
-      return;
+      return null;
     }
     if (_validationIssue() != null) {
       setState(() => _showValidation = true);
       _revealValidationError();
-      return;
+      return null;
     }
     final unchangedSplit =
         _editingUnallocatedAmounts ? null : _unallocatedSplit;
@@ -1173,8 +1313,61 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
             baseTransaction: transaction,
             months: recurrenceMonths,
           );
-    Navigator.of(context)
-        .pop(TransactionFormResult(transactions: transactions));
+    return TransactionFormResult(transactions: transactions);
+  }
+
+  void _submit() {
+    final result = _buildValidatedResult();
+    if (result == null) return;
+    Navigator.of(context).pop(result);
+  }
+
+  Future<void> _submitAndContinue() async {
+    final callback = widget.onSaveAndContinue;
+    if (callback == null || _savingAnother) return;
+    final result = _buildValidatedResult();
+    if (result == null) return;
+    setState(() => _savingAnother = true);
+    var saved = false;
+    try {
+      saved = await callback(result);
+    } finally {
+      if (mounted) {
+        setState(() => _savingAnother = false);
+      }
+    }
+    if (!saved || !mounted) return;
+    setState(() {
+      _savedContinueCount += result.transactions.length;
+      amountController.clear();
+      toAmountController.clear();
+      loanPaymentController.clear();
+      merchantController.clear();
+      noteController.clear();
+      recurrenceMonths = 1;
+      _showValidation = false;
+      _toAmountEditedByUser = false;
+      cardPostingDate = null;
+      loanInstallmentNumber = null;
+      _unallocatedSplit = null;
+      _editingUnallocatedAmounts = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.transactions.length > 1
+              ? '已保存 ${result.transactions.length} 笔周期交易，可继续记下一笔'
+              : '已保存第 $_savedContinueCount 笔，可继续记下一笔',
+        ),
+      ),
+    );
+    if (_scrollController.hasClients) {
+      unawaited(_scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      ));
+    }
   }
 
   Future<void> _confirmDelete() async {

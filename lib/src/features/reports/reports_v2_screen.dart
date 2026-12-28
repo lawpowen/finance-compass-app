@@ -122,6 +122,25 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
         ? '${(cashFlow.net / cashFlow.inflow * 100).toStringAsFixed(0)}%'
         : '—';
     final averageMonthlyNet = cashFlow.net / monthKeys.length;
+    final prevMonthKey = monthKeyFromDate(DateTime(now.year, now.month - 1));
+    final currentMonthCashFlow =
+        repository.actualCashFlowSummaryForMonth(currentMonthKey);
+    final prevMonthCashFlow =
+        repository.actualCashFlowSummaryForMonth(prevMonthKey);
+    final currentMonthExpense =
+        repository.totalExpenseForMonth(currentMonthKey);
+    final prevMonthExpense = repository.totalExpenseForMonth(prevMonthKey);
+    final hasPrevMonthActivity = prevMonthCashFlow.inflow != 0 ||
+        prevMonthCashFlow.outflow != 0 ||
+        prevMonthExpense > 0;
+    final momExpenseDelta =
+        prevMonthExpense > 0 ? currentMonthExpense - prevMonthExpense : null;
+    final momExpenseRate = prevMonthExpense > 0
+        ? (currentMonthExpense - prevMonthExpense) / prevMonthExpense
+        : null;
+    final momCashNetDelta = hasPrevMonthActivity
+        ? currentMonthCashFlow.net - prevMonthCashFlow.net
+        : null;
     final breakdown =
         repository.categoryReports.read(CategoryType.expense, monthKeys);
     final rankedExpenses = [
@@ -218,6 +237,9 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
       hasCashFlow: hasCashFlow,
       savingsRateLabel: savingsRateLabel,
       averageMonthlyNet: averageMonthlyNet,
+      momExpenseDelta: momExpenseDelta,
+      momExpenseRate: momExpenseRate,
+      momCashNetDelta: momCashNetDelta,
       rankedExpenses: rankedExpenses,
       expenseTotal: expenseTotal,
       positiveExpenseTotal: positiveExpenseTotal,
@@ -542,6 +564,23 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
                   fontFeatures: compassTabularFigures,
                 ),
               ),
+              if (data.momExpenseRate != null || data.momCashNetDelta != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    '本月环比：',
+                    if (data.momExpenseRate != null &&
+                        data.momExpenseDelta != null)
+                      '消费支出较上月 ${_signedPercent(data.momExpenseRate!)}（${_changeAmount(data.momExpenseDelta!, decimals: 0)}）',
+                    if (data.momCashNetDelta != null)
+                      '${data.momExpenseRate != null ? ' · ' : ''}现金净流入较上月 ${_changeAmount(data.momCashNetDelta!, decimals: 0)}',
+                  ].join(),
+                  key: const Key('reports-mom-summary'),
+                  style: textTheme.bodySmall?.copyWith(
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+              ],
             ],
           );
     final spendingHeading = _SectionHeader(
@@ -1527,6 +1566,9 @@ class _ReportsViewData {
     required this.hasCashFlow,
     required this.savingsRateLabel,
     required this.averageMonthlyNet,
+    required this.momExpenseDelta,
+    required this.momExpenseRate,
+    required this.momCashNetDelta,
     required this.rankedExpenses,
     required this.expenseTotal,
     required this.positiveExpenseTotal,
@@ -1577,6 +1619,9 @@ class _ReportsViewData {
   final bool hasCashFlow;
   final String savingsRateLabel;
   final double averageMonthlyNet;
+  final double? momExpenseDelta;
+  final double? momExpenseRate;
+  final double? momCashNetDelta;
   final List<MapEntry<String, double>> rankedExpenses;
   final double expenseTotal;
   final double positiveExpenseTotal;

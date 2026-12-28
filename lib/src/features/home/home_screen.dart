@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PointerDeviceKind;
 
 import 'package:flutter/gestures.dart' show PointerEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/finance_repository.dart';
+import '../../core/providers/mutations/transaction_mutations.dart';
 import '../../core/providers/repository_provider.dart';
 import '../../core/settings/app_settings_controller.dart';
 import '../../core/theme/finance_theme.dart';
@@ -18,6 +21,8 @@ import '../shared/compass_loading.dart';
 import '../shared/compass_ui.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_v2_screen.dart';
+import '../transactions/transaction_composer_page.dart';
+import '../transactions/transaction_form_dialog.dart';
 import '../transactions/transactions_v2_screen.dart';
 
 const _workspaceMaxWidth = 1240.0;
@@ -97,6 +102,102 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       List<Widget?>.filled(_destinations.length, null);
 
   int? _rateEditorTab;
+  bool _openingQuickComposer = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_handleGlobalShortcut);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleGlobalShortcut);
+    super.dispose();
+  }
+
+  bool _isTextInputFocused() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    if (focusContext.widget is EditableText) return true;
+    return focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  KeyEventResult _handleGlobalShortcut(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed ||
+        !mounted ||
+        !TickerMode.of(context) ||
+        _cachedRepository == null ||
+        _isTextInputFocused()) {
+      return KeyEventResult.ignored;
+    }
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+    if (rootNavigator.canPop() || _navigation.hasOpenPage) {
+      return KeyEventResult.ignored;
+    }
+    final tabIndex = switch (event.logicalKey) {
+      LogicalKeyboardKey.digit1 => 0,
+      LogicalKeyboardKey.digit2 => 1,
+      LogicalKeyboardKey.digit3 => 2,
+      LogicalKeyboardKey.digit4 => 3,
+      LogicalKeyboardKey.digit5 => 4,
+      LogicalKeyboardKey.digit6 => 5,
+      _ => null,
+    };
+    if (tabIndex != null) {
+      _selectDestination(tabIndex);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyN && !_openingQuickComposer) {
+      unawaited(_openQuickComposer());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _openQuickComposer() async {
+    final opening =
+        ref.read(financeRepositoryProvider).valueOrNull ?? _cachedRepository;
+    final navigator = _navigation._keys[selectedIndex].currentState;
+    if (opening == null || navigator == null || _openingQuickComposer) return;
+    _openingQuickComposer = true;
+    try {
+      Future<bool> saveNew(TransactionFormResult result) async {
+        if (!mounted) return false;
+        final mutations = ref.read(transactionMutationsProvider.notifier);
+        try {
+          if (result.transactions.length == 1) {
+            await mutations.addTransaction(result.transactions.first,
+                expectedDatabase: opening.database);
+          } else {
+            await mutations.addTransactions(result.transactions,
+                expectedDatabase: opening.database);
+          }
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      final result = await navigator.push<TransactionFormResult>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => TransactionComposerPage(
+            repository: opening,
+            onSaveAndContinue: saveNew,
+          ),
+        ),
+      );
+      if (result == null || !mounted) return;
+      await saveNew(result);
+    } finally {
+      _openingQuickComposer = false;
+    }
+  }
 
   Future<void> _openRateEditor(FinanceRepository repository) async {
     if (_rateEditorTab case final int openTab) {

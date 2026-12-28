@@ -1,6 +1,6 @@
 // Keep "consent-" in future release cache names so installed clients can
 // choose when to activate the next worker.
-const CACHE_NAME = 'finance-compass-shell-consent-v0.10.1-sync45';
+const CACHE_NAME = 'finance-compass-shell-consent-v0.10.1-sync46';
 const SHELL_CACHE_PREFIX = 'finance-compass-shell-';
 const CONSENT_CACHE_PREFIX = 'finance-compass-shell-consent-';
 const PRECACHE_MANIFEST = './precache-hashes.json';
