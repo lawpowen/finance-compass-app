@@ -1,5 +1,22 @@
 # 变更记录
 
+## Web 46（2026-12-28）
+
+Homelab 已部署前端提交 `733f405`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync46`，主程序 SHA-256 `0ca94520cf3651e1ddbd2fc5ce9ad1621d617d63fe2cf87f2a47e46db921fdd9`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### 高频记账提速、总览/报表环比洞察与桌面快捷键
+
+- **行为**：
+  - **连续记账（「保存并再记一笔」）**：在总览与交易页新建交易时新增「保存并再记一笔」按钮（支持桌面快捷键 `Ctrl/Cmd + Shift + Enter`），保存后保留当前交易类型、账户、日期与状态，自动清空金额与备注并滑回顶部，同时在标题栏显示「已连记 N 笔」徽章，适合一次补记多笔消费。
+  - **一键常用模板快捷条 + 智能高频分类**：新建交易时直接在金额上方横向展示前 6 个常用模板芯片（点击直接填好金额/账户/分类/商户，打开「套用模板」弹窗时自动让位避免重叠）；下方快捷分类芯片由静态顺序升级为按最近 90 天使用频率加权排序（近 30 天权重更高），最常记的分类自动置顶。
+  - **总览与报表「较上月环比」洞察**：总览 4 格 KPI 卡片右上新增较上月环比标签（净资产/结余较上月增减额、收入与支出较上月百分比变化，其中支出下降标绿、上升标红）；报表实际现金流卡片底部新增「本月环比」摘要行，展示本月消费支出与实际现金净流入较上月的变化。
+  - **桌面端全局快捷键**：无文本输入聚焦且无弹窗/二级页面时，按 `1`–`6` 一键切换六大主模块，按 `N` 快速打开新增交易记账页。
+- **设计**：扩展 `TransactionComposerPage` 支持可选 `onSaveAndContinue` 回调与 `_quickCategoriesForType` 频次排序；`DashboardV2Screen` 与 `ReportsV2Screen` 复用 Web 45 缓存后的 `balanceSheetAt`、`totalIncomeForMonth`、`totalExpenseForMonth` 与 `actualCashFlowSummaryForMonth` 计算环比；`HomeScreen` 通过 `FocusManager.instance.addEarlyKeyEventHandler` 安全处理全局快捷键；无数据库 schema 或同步协议变更，PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync46`。
+- **安全与运维**：仅更新前端 `web` 容器，原 `sync` 容器、`agy_hydrogen` 桥接与 SQLite 账本卷保持运行。
+- **文档**：同步更新 `docs/SYSTEM_REQUIREMENTS.md`、`docs/MODULE_DESIGN.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 573 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过；Homelab 健康检查 HTTP 200、公网 `service-worker.js`（`sync46`）、`precache-hashes.json` 与 `main.dart.js` SHA-256 一致，`sync` 与 `agy` 桥接保持健康运行。
+- **限制**：桌面快捷键仅在实体键盘且无文本输入框聚焦、无二级页面/弹窗打开时触发，避免干扰中文输入法与表单录入。
+
 ## Web 45（2026-12-28）
 
 Homelab 已部署前端提交 `836c419`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync45`，主程序 SHA-256 `292b0abaa7b3e8f8a11d6a0ea97bcceff3f8f80bc13dad8d67405937ba57abd8`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。

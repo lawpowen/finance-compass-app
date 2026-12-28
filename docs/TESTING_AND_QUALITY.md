@@ -1,5 +1,12 @@
 # 测试与质量
 
+## 高频记账提速、总览/报表环比洞察与桌面快捷键（Web 46）
+
+2026-12-28，Web 46 提交 `733f405` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 573 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过、0 失败。
+
+- `test/batch2_ux_insights_test.dart` 新增 3 项端到端组件测试：验证记账页按近期使用频率将高频分类前置、点击常用模板芯片一键填充金额与商户、点击「保存并再记一笔」持久化并保留页面且显示「已连记 1 笔」徽章；验证总览页展示收入/支出较上月百分比环比、报表页展示「本月环比」摘要；验证桌面端 `HomeScreen` 按 `4` 切换至预算页、按 `N` 打开记账页。
+- 线上核验：`finance-compass-web-1`（`5a64b9a3f907`）与 `finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`，保留 `agy_hydrogen` / `gemini-4-hydrogen-low` 与 `/run/finance-agy/chat.sock`）运行正常，`finance-compass-agy@lawpowen.service` 处于 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync46`，公网 `/precache-hashes.json` 返回 HTTP 200（`no-cache, no-store, must-revalidate`），公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`0ca94520cf3651e1ddbd2fc5ce9ad1621d617d63fe2cf87f2a47e46db921fdd9`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web46-733f4051d01f`。
+
 ## PWA 哈希增量更新与核心计算性能优化（Web 45）
 
 2026-12-28，Web 45 提交 `836c419` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 570 项通过、2 项条件跳过、0 失败；Node 全仓测试 136 项通过、3 项条件跳过、0 失败。
