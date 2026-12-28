@@ -1,5 +1,12 @@
 # 测试与质量
 
+## AI 理财助手本地速览、重试与快捷追问（Web 47）
+
+2026-12-28，Web 47 提交 `e109127` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 576 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过、0 失败。
+
+- `test/ai_chat_screen_test.dart` 新增 3 项回归用例：验证已加载账本在 AI 聊天空状态即刻渲染「账本实时速览」卡（`ai-local-briefing-card`）；验证回答完成后展示上下文匹配的快捷追问芯片并支持点击直发；验证异常后显示「重试上一问」按钮并可一键重发。
+- 线上核验：`finance-compass-web-1`（`5929290f3f8e`）与 `finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`，保留 `agy_hydrogen` / `gemini-4-hydrogen-low` 与 `/run/finance-agy/chat.sock`）运行正常，`finance-compass-agy@lawpowen.service` 处于 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync47`，公网 `/precache-hashes.json` 返回 HTTP 200（`no-cache, no-store, must-revalidate`），公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`fe6fae79ceb99ad62f53e4d6e8e1425f32d0668d391d377f73097e77dd61e59f`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web47-e1091274f8fe`。
+
 ## 高频记账提速、总览/报表环比洞察与桌面快捷键（Web 46）
 
 2026-12-28，Web 46 提交 `733f405` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 573 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过、0 失败。

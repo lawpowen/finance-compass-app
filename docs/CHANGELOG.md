@@ -1,5 +1,22 @@
 # 变更记录
 
+## Web 47（2026-12-28）
+
+Homelab 已部署前端提交 `e109127`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync47`，主程序 SHA-256 `fe6fae79ceb99ad62f53e4d6e8e1425f32d0668d391d377f73097e77dd61e59f`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### AI 理财助手本地 0ms 账本速览、生成状态胶囊、一键重试与智能追问
+
+- **行为**：
+  - **0ms「账本实时速览」卡**：打开 AI 理财助手空状态时，无需等待服务端模型冷启动，直接基于本地缓存秒出三项核心体检指标——本月消费与预算已用率、未来 30 天预计现金与未安排信用卡待还、当前净资产与较上月变化。
+  - **生成状态胶囊**：AI 思考与工具调用期间改为带图标的边框状态胶囊（明确标示当前步骤与「已同步账本分析中」），消除纯灰字干等误以为卡死的焦虑。
+  - **出错一键「重试上一问」**：若网络抖动或生成异常，错误提示右侧直接出现「重试上一问」按钮，无需重新输入即可重发。
+  - **上下文智能「快捷追问」**：AI 回答完成后（非拒答），在输入框上方根据刚聊的话题（预算/超支、信用卡/还款/贷款或综合理财）自动推荐 3 个一键追问入口。
+- **设计**：在 `lib/src/features/ai/ai_chat_screen.dart` 新增 `_LocalBriefingCard`（经 `ref.exists(financeRepositoryProvider)` 安全读取已载入账本快照并复用 Web 45 缓存）、`_retryableQuestion` 与 `_followUpSuggestions`；服务端门控与安全边界保持原样，无数据库或同步协议变更；PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync47`。
+- **安全与运维**：仅更新前端 `web` 容器，原 `sync` 容器、`agy_hydrogen` 桥接与 SQLite 账本卷保持运行。
+- **文档**：同步更新 `docs/MODULE_DESIGN.md`、`docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：`flutter analyze --no-fatal-infos` 0 error / 0 warning；Flutter 全仓测试 576 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过；Homelab 健康检查 HTTP 200、公网 `service-worker.js`（`sync47`）、`precache-hashes.json` 与 `main.dart.js` SHA-256 一致，`sync` 与 `agy` 桥接保持健康运行。
+- **限制**：服务端门控与模型推理仍遵循严格的只读安全门控策略；本地实时速览卡基于本机账本快照即时渲染，若存在待上传改动，AI 深度分析仍以服务端已同步修订版为准。
+
 ## Web 46（2026-12-28）
 
 Homelab 已部署前端提交 `733f405`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync46`，主程序 SHA-256 `0ca94520cf3651e1ddbd2fc5ce9ad1621d617d63fe2cf87f2a47e46db921fdd9`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
