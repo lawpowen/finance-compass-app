@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'account.dart';
 import 'asset_goal.dart' show AssetGoalTimeline;
 import 'asset_snapshot.dart';
@@ -99,7 +101,8 @@ class AccountValuationBook {
         _addMovement(target, transaction);
       }
     }
-    for (final items in _movements.values) {
+    for (final entry in _movements.entries) {
+      final items = entry.value;
       items.sort((a, b) {
         final byDate = a.transaction.transactionDate
             .compareTo(b.transaction.transactionDate);
@@ -107,12 +110,103 @@ class AccountValuationBook {
             ? _compareLedgerIds(a.transaction.id, b.transaction.id)
             : byDate;
       });
+      final prefix = Float64List(items.length + 1);
+      var running = 0.0;
+      for (var i = 0; i < items.length; i++) {
+        running += items[i].delta;
+        prefix[i + 1] = running;
+      }
+      _prefixSums[entry.key] = prefix;
     }
   }
 
   final Map<String, Account> _accounts;
   final _movements = <String, List<BalanceMovement>>{};
+  final _prefixSums = <String, Float64List>{};
   final _snapshots = <String, List<AssetSnapshot>>{};
+  final _balanceCache = <(String, int), double>{};
+
+  static int _upperBoundSnapshot(List<AssetSnapshot> list, DateTime target) {
+    var low = 0;
+    var high = list.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (!list[mid].snapshotDate.isAfter(target)) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  static int _upperBoundMovement(List<BalanceMovement> list, DateTime target) {
+    var low = 0;
+    var high = list.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (!list[mid].transaction.transactionDate.isAfter(target)) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  double _movementRangeSum(String id, int start, int end) {
+    if (end <= start) return 0.0;
+    final movements = _movements[id]!;
+    if (end - start <= 16) {
+      var sum = 0.0;
+      for (var i = start; i < end; i++) {
+        sum += movements[i].delta;
+      }
+      return sum;
+    }
+    final prefix = _prefixSums[id]!;
+    return prefix[end] - prefix[start];
+  }
+
+  /// Fast O(log S + log M) cached balance projection at [cutoff].
+  double balanceAt(String id, DateTime cutoff) {
+    return _balanceCache.putIfAbsent((id, cutoff.microsecondsSinceEpoch), () {
+      final account = _accounts[id]!;
+      if (account.accountType == AccountType.loan &&
+          account.loanStartDate != null &&
+          cutoff.isBefore(account.loanStartDate!)) {
+        return 0.0;
+      }
+      final observations = _snapshots[id] ?? const <AssetSnapshot>[];
+      final movements = _movements[id] ?? const <BalanceMovement>[];
+      final snapIdx = _upperBoundSnapshot(observations, cutoff);
+      if (snapIdx > 0) {
+        final anchor = observations[snapIdx - 1];
+        if (movements.isEmpty) return anchor.marketValue;
+        final start = _upperBoundMovement(movements, anchor.snapshotDate);
+        final end = _upperBoundMovement(movements, cutoff);
+        return anchor.marketValue + _movementRangeSum(id, start, end);
+      }
+      if (_usesOpeningBalance(account, observations)) {
+        if (movements.isEmpty) return account.initialBalance;
+        final end = _upperBoundMovement(movements, cutoff);
+        return account.initialBalance + _movementRangeSum(id, 0, end);
+      }
+      if (movements.isEmpty) return account.currentBalance;
+      final end = _upperBoundMovement(movements, cutoff);
+      final afterCount = movements.length - end;
+      if (afterCount == 0) return account.currentBalance;
+      if (afterCount <= 16) {
+        var balance = account.currentBalance;
+        for (var i = movements.length - 1; i >= end; i--) {
+          balance -= movements[i].delta;
+        }
+        return balance;
+      }
+      final prefix = _prefixSums[id]!;
+      return account.currentBalance - (prefix[movements.length] - prefix[end]);
+    });
+  }
 
   double incomingFor(FinanceTransaction transaction) =>
       transaction.transferInAmount;
@@ -196,10 +290,10 @@ class AccountValuationBook {
 
   BalanceProjection projection(String id, DateTime cutoff) {
     final account = _accounts[id]!;
-    final observations = snapshotsFor(id);
-    final anchor =
-        observations.where((s) => !s.snapshotDate.isAfter(cutoff)).lastOrNull;
-    final movements = _movements[id] ?? const [];
+    final observations = _snapshots[id] ?? const <AssetSnapshot>[];
+    final snapIdx = _upperBoundSnapshot(observations, cutoff);
+    final anchor = snapIdx > 0 ? observations[snapIdx - 1] : null;
+    final movements = _movements[id] ?? const <BalanceMovement>[];
     if (account.accountType == AccountType.loan &&
         account.loanStartDate != null &&
         cutoff.isBefore(account.loanStartDate!)) {
@@ -217,20 +311,23 @@ class AccountValuationBook {
           source, account.initialBalance, _between(id, null, cutoff));
     }
     // Older ordinary accounts can have a reconciled balance with incomplete history.
-    return BalanceProjection(
-        '当前账户余额',
-        account.currentBalance,
-        movements.reversed
-            .takeWhile((m) => m.transaction.transactionDate.isAfter(cutoff))
-            .map((m) => (transaction: m.transaction, delta: -m.delta)));
+    final end = _upperBoundMovement(movements, cutoff);
+    final reversedAfter = <BalanceMovement>[
+      for (var i = movements.length - 1; i >= end; i--)
+        (transaction: movements[i].transaction, delta: -movements[i].delta),
+    ];
+    return BalanceProjection('当前账户余额', account.currentBalance, reversedAfter);
   }
 
   Iterable<BalanceMovement> _between(
-          String id, DateTime? after, DateTime cutoff) =>
-      (_movements[id] ?? const <BalanceMovement>[])
-          .takeWhile((m) => !m.transaction.transactionDate.isAfter(cutoff))
-          .where((m) =>
-              after == null || m.transaction.transactionDate.isAfter(after));
+      String id, DateTime? after, DateTime cutoff) {
+    final movements = _movements[id];
+    if (movements == null || movements.isEmpty) return const [];
+    final start = after == null ? 0 : _upperBoundMovement(movements, after);
+    final end = _upperBoundMovement(movements, cutoff);
+    if (end <= start) return const [];
+    return movements.getRange(start, end);
+  }
 
   InvestmentFlowSummary capitalFlows(
       String id, DateTime? after, DateTime cutoff) {

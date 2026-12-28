@@ -69,6 +69,17 @@ test -f build/web/index.html || { echo "service-worker.js precaches './' but bui
 for entry in $core_entries; do
   test -f "build/web/$entry" || { echo "service-worker.js precaches './$entry' but build/web/$entry does not exist." >&2; exit 1; }
 done
+{
+  printf '{\n'
+  index_hash=$(sha256sum build/web/index.html | awk '{print $1}')
+  printf '  "./": "%s"' "$index_hash"
+  for entry in $core_entries; do
+    entry_hash=$(sha256sum "build/web/$entry" | awk '{print $1}')
+    printf ',\n  "./%s": "%s"' "$entry" "$entry_hash"
+  done
+  printf '\n}\n'
+} > build/web/precache-hashes.json
+test -s build/web/precache-hashes.json || { echo 'Failed to generate build/web/precache-hashes.json.' >&2; exit 1; }
 
 if ! grep -qF "fontFallbackBaseUrl: 'fonts/'" build/web/flutter_bootstrap.js \
   || grep -qE 'serviceWorkerSettings[[:space:]]*:[[:space:]]*\{' build/web/flutter_bootstrap.js \

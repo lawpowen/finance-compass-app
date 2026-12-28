@@ -31,6 +31,16 @@ class AccountsV2Screen extends ConsumerStatefulWidget {
 class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
   int selectedGroup = 1;
   late DateTime selectedCutoffMonth = _currentMonth;
+  ({
+    FinanceRepository repository,
+    int selectedGroup,
+    DateTime selectedCutoffMonth,
+    int todayKey,
+    LedgerBalanceSheet sheet,
+    List<Account> visibleAccounts,
+    List<AssetGoalProgressSummary> goalSummaries,
+    AssetGoalProgressSummary? featuredGoal,
+  })? _cachedView;
 
   DateTime get _now => widget.asOf ?? DateTime.now();
   DateTime get _currentMonth {
@@ -44,33 +54,58 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
   Widget build(BuildContext context) {
     final repository = widget.repository;
     final now = _now;
+    final todayKey = now.year * 10000 + now.month * 100 + now.day;
     final cutoffDate = _endOfMonth(selectedCutoffMonth);
     final currentMonth = DateTime(now.year, now.month);
     final isPast = selectedCutoffMonth.isBefore(currentMonth);
     final isFuture = selectedCutoffMonth.isAfter(currentMonth);
     final isNonCurrentCutoff = isPast || isFuture;
-    final sheet = repository.balanceSheetAt(cutoffDate);
+    final detailCutoff = isNonCurrentCutoff ? cutoffDate : null;
+    final goalCutoff = isPast ? cutoffDate : null;
+    final cached = _cachedView;
+    final view = (cached != null &&
+            identical(cached.repository, repository) &&
+            cached.selectedGroup == selectedGroup &&
+            cached.selectedCutoffMonth == selectedCutoffMonth &&
+            cached.todayKey == todayKey)
+        ? cached
+        : () {
+            final sheet = repository.balanceSheetAt(cutoffDate);
+            final visibleAccounts = _accountsForGroup(repository, selectedGroup)
+                .where((account) =>
+                    account.accountType != AccountType.loan ||
+                    account.loanStartDate == null ||
+                    !account.loanStartDate!.isAfter(cutoffDate))
+                .toList(growable: false);
+            final goalSummaries =
+                repository.assetGoalSummaries(cutoffDate: goalCutoff);
+            final featuredGoal =
+                goalSummaries.cast<AssetGoalProgressSummary?>().firstWhere(
+                      (item) => item != null && !item.isReached,
+                      orElse: () =>
+                          goalSummaries.isEmpty ? null : goalSummaries.last,
+                    );
+            return _cachedView = (
+              repository: repository,
+              selectedGroup: selectedGroup,
+              selectedCutoffMonth: selectedCutoffMonth,
+              todayKey: todayKey,
+              sheet: sheet,
+              visibleAccounts: visibleAccounts,
+              goalSummaries: goalSummaries,
+              featuredGoal: featuredGoal,
+            );
+          }();
+    final sheet = view.sheet;
     final totalAssets = sheet.assets;
     final creditLiability = sheet.cardDebt;
     final loanLiability = sheet.loanDebt;
     final creditCardCredit = sheet.cardCredit;
     final liabilities = sheet.liabilities;
     final netAssets = sheet.netWorth;
-    final detailCutoff = isNonCurrentCutoff ? cutoffDate : null;
-    final goalCutoff = isPast ? cutoffDate : null;
     final baseCurrency = repository.baseCurrency;
-    final visibleAccounts = _accountsForGroup(repository, selectedGroup).where(
-        (account) =>
-            account.accountType != AccountType.loan ||
-            account.loanStartDate == null ||
-            !account.loanStartDate!.isAfter(cutoffDate));
-    final goalSummaries =
-        repository.assetGoalSummaries(cutoffDate: goalCutoff);
-    final featuredGoal =
-        goalSummaries.cast<AssetGoalProgressSummary?>().firstWhere(
-              (item) => item != null && !item.isReached,
-              orElse: () => goalSummaries.isEmpty ? null : goalSummaries.last,
-            );
+    final visibleAccounts = view.visibleAccounts;
+    final featuredGoal = view.featuredGoal;
 
     return LayoutBuilder(
       builder: (context, constraints) {

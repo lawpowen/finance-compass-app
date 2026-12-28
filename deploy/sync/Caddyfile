@@ -50,8 +50,12 @@
   handle {
     @wasm path /sqlite3.wasm
     header @wasm Content-Type application/wasm
-    @entry path / /index.html /service-worker.js /flutter_service_worker.js /pwa_bootstrap.js /flutter_bootstrap.js /main.dart.js
+    @entry path / /index.html /service-worker.js /flutter_service_worker.js /pwa_bootstrap.js /flutter_bootstrap.js /main.dart.js /precache-hashes.json
     header @entry Cache-Control "no-cache, no-store, must-revalidate"
+    @immutable_fonts path /fonts/*
+    header @immutable_fonts Cache-Control "public, max-age=31536000, immutable"
+    @static_assets path /canvaskit/* /assets/* /icons/* /sqlite3.wasm /drift_worker.js
+    header @static_assets Cache-Control "public, max-age=86400"
     try_files {path} /index.html
     file_server
   }

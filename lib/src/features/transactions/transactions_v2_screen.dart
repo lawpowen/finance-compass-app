@@ -69,12 +69,7 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
     final accountsById = {
       for (final account in currentRepo.accounts) account.id: account,
     };
-    final realForMonth = currentRepo.transactions
-        .where((item) =>
-            item.transactionDate.year == month.year &&
-            item.transactionDate.month == month.month)
-        .toList()
-      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+    final realForMonth = currentRepo.transactionsForMonth(monthKey);
     final matchedCategories = <String>{
       for (final id in filters.categoryIds)
         ...currentRepo.categoryHierarchy.descendantsOf(id),

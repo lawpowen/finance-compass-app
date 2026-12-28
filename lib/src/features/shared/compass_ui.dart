@@ -47,6 +47,8 @@ void setCompassMoneyStyle({
   _compassUseEuropeanSeparators = useEuropeanSeparators;
 }
 
+final _compassThousandsSeparator = RegExp(r'\B(?=(\d{3})+(?!\d))');
+
 String compassMoney(
   double value, {
   String? currency,
@@ -62,7 +64,7 @@ String compassMoney(
           : '';
   final parts = display.magnitude.split('.');
   final grouped = parts.first.replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    _compassThousandsSeparator,
     (_) => _compassUseEuropeanSeparators ? ' ' : ',',
   );
   final decimalMark = _compassUseEuropeanSeparators ? ',' : '.';

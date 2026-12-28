@@ -30,13 +30,31 @@ List<CreditCardPaymentReminder> buildCreditCardPaymentReminders({
   required double Function(String, DateTime) balanceAt,
   required double Function(double, String) convertToBase,
 }) {
+  final activeCards = [
+    for (final a in accounts)
+      if (a.isActive && a.accountType == AccountType.creditCard) a,
+  ];
+  if (activeCards.isEmpty) return const [];
+  final cardIds = {for (final card in activeCards) card.id};
+  final byCard = <String, List<FinanceTransaction>>{};
+  for (final tx in transactions) {
+    if (!tx.affectsBalance) continue;
+    if (cardIds.contains(tx.accountId)) {
+      (byCard[tx.accountId] ??= []).add(tx);
+    }
+    if (tx.type == TransactionType.transfer &&
+        tx.toAccountId != null &&
+        tx.toAccountId != tx.accountId &&
+        cardIds.contains(tx.toAccountId)) {
+      (byCard[tx.toAccountId!] ??= []).add(tx);
+    }
+  }
   final result = <CreditCardPaymentReminder>[];
   final cutoff = _fundingDayEnd(asOf);
-  for (final card in accounts
-      .where((a) => a.isActive && a.accountType == AccountType.creditCard)) {
+  for (final card in activeCards) {
     final summary = calculateCreditCardBilling(
         account: card,
-        transactions: transactions,
+        transactions: byCard[card.id] ?? const [],
         now: asOf,
         balanceAtCutoff: balanceAt(card.id, cutoff));
     void add(double amount, DateTime due, DateTime billingMonth) {

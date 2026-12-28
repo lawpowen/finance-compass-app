@@ -73,6 +73,7 @@ void main() {
         await File('${root.path}/deploy/selfhost/Caddyfile').readAsString();
     expect(caddy, contains('application/wasm'));
     expect(caddy, contains('no-cache, no-store, must-revalidate'));
+    expect(caddy, contains('/precache-hashes.json'));
     expect(caddy, contains('/flutter_service_worker.js'));
     expect(caddy, contains("script-src 'self'"));
     expect(caddy, isNot(contains("script-src 'unsafe-inline'")));
@@ -80,13 +81,12 @@ void main() {
     final worker =
         await File('${root.path}/web/service-worker.js').readAsString();
     for (final asset in [
+      './precache-hashes.json',
       './main.dart.js',
       './sqlite3.wasm',
       './drift_worker.js',
       './canvaskit/canvaskit.wasm',
-      './canvaskit/skwasm.wasm',
-      './canvaskit/skwasm_heavy.wasm',
-      './canvaskit/wimp.wasm',
+      './canvaskit/chromium/canvaskit.wasm',
       './assets/fonts/MaterialIcons-Regular.otf',
       './assets/assets/fonts/MiSans-Regular.ttf',
       './assets/assets/fonts/MisansTC-Regular.ttf',
@@ -123,10 +123,15 @@ void main() {
         .group(1)!;
     // Flutter 3.44's flutter_service_worker.js only unregisters itself.
     expect(core, isNot(contains('flutter_service_worker.js')));
+    // Dart2JS release builds do not load skwasm/wimp WASM runtimes.
+    expect(core, isNot(contains('skwasm')));
+    expect(core, isNot(contains('wimp')));
     // flutter.js loads this CanvasKit variant on Chrome and Edge.
     expect(core, contains("'./canvaskit/chromium/canvaskit.wasm'"));
     expect(core, contains("'./fonts/SHA256SUMS'"));
     expect(worker, contains("const FONT_INDEX = './fonts/SHA256SUMS'"));
+    expect(worker,
+        contains("const PRECACHE_MANIFEST = './precache-hashes.json'"));
 
     // Entries that come from web/ must exist in the source tree; Flutter
     // generated entries are checked against build/web by tool/build_web.*.

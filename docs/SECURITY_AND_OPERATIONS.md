@@ -22,7 +22,7 @@
 - Android 导出使用系统文档选择器直接写入并关闭输出流；应用只在字节非空且原生写入没有抛错时报告成功。取消保存不产生成功提示，旧的 0 KB 文件不会被当作可恢复备份。
 - 启动后执行 SQLite 完整性与外键检查。
 - 恢复原始数据库时，应用必须停止，并同时处理 SQLite、WAL 和 SHM 文件。
-- Web 版本更新前必须在每个使用的浏览器下载完整 JSON。Service Worker 只缓存静态壳文件，入口和 Worker 采用 no-cache 响应以避免升级长期卡在旧壳；清缓存、切换域名或浏览器 profile 前先下载 JSON。Web 导入没有隐藏的服务器恢复点，必须由用户明确保留导出文件。
+- Web 版本更新前必须在每个使用的浏览器下载完整 JSON。Service Worker 只缓存静态壳文件，入口、`service-worker.js`、`main.dart.js` 与哈希清单 `precache-hashes.json` 采用 `no-cache, no-store, must-revalidate` 响应以避免升级长期卡在旧壳；不可变的同源哈希字体（`/fonts/*`）使用长期缓存头，Service Worker 升级时仅在 SHA-256 哈希一致时跨壳复用静态资产，任一资产变更或缺失都会强制重新拉取，安装失败时原子清理半成品缓存。清缓存、切换域名或浏览器 profile 前先下载 JSON。Web 导入没有隐藏的服务器恢复点，必须由用户明确保留导出文件。
 - 手工账单对账前必须停止当前应用并使用 SQLite 在线备份接口生成一致性副本；修复应写入明确交易、重算物化余额并执行 `integrity_check` 与 `foreign_key_check`，不得只覆盖账户余额掩盖缺失流水。
 
 ## Google Play 与身份计划

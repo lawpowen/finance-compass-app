@@ -108,14 +108,15 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     required List<TransactionTemplate> transactionTemplates,
     required List<RecurringTransactionRule> recurringTransactionRules,
     required Map<String, String> metaValues,
-  })  : _accounts = accounts,
-        _categories = categories,
-        _budgets = budgets,
-        _transactions = transactions,
-        _snapshots = snapshots,
-        _transactionTemplates = transactionTemplates,
-        _recurringTransactionRules = recurringTransactionRules,
-        _metaValues = metaValues;
+  })  : _accounts = List.unmodifiable(accounts),
+        _categories = List.unmodifiable(categories),
+        _budgets = List.unmodifiable(budgets),
+        _transactions = List.unmodifiable(transactions),
+        _snapshots = List.unmodifiable(snapshots),
+        _transactionTemplates = List.unmodifiable(transactionTemplates),
+        _recurringTransactionRules =
+            List.unmodifiable(recurringTransactionRules),
+        _metaValues = Map.unmodifiable(metaValues);
 
   final AppDatabase database;
 
@@ -182,12 +183,78 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
 
   Future<FinanceRepository> refresh() => FinanceRepository.load(database);
 
-  List<Account> get accounts => List.unmodifiable(_accounts);
-  List<Category> get categories => List.unmodifiable(_categories);
-  List<Budget> get budgets => List.unmodifiable(_budgets);
-  List<FinanceTransaction> get transactions => List.unmodifiable(_transactions);
-  List<AssetSnapshot> get snapshots => List.unmodifiable(_snapshots);
-  Map<String, String> get metaValues => Map.unmodifiable(_metaValues);
+  List<Account> get accounts => _accounts;
+  List<Category> get categories => _categories;
+  List<Budget> get budgets => _budgets;
+  List<FinanceTransaction> get transactions => _transactions;
+  List<AssetSnapshot> get snapshots => _snapshots;
+  Map<String, String> get metaValues => _metaValues;
+
+  late final Map<String, Account> _accountsById = {
+    for (final account in _accounts) account.id: account,
+  };
+
+  Account _requireAccount(String accountId) {
+    final account = _accountsById[accountId];
+    if (account == null) {
+      throw StateError('No element');
+    }
+    return account;
+  }
+
+  late final Map<String, List<FinanceTransaction>> _transactionsByMonth = () {
+    final buckets = <String, List<FinanceTransaction>>{};
+    for (final transaction in _transactions) {
+      final key = _monthKey(transaction.transactionDate);
+      (buckets[key] ??= []).add(transaction);
+    }
+    return <String, List<FinanceTransaction>>{
+      for (final entry in buckets.entries)
+        entry.key: List.unmodifiable(
+          entry.value
+            ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate)),
+        ),
+    };
+  }();
+
+  late final Map<String, List<FinanceTransaction>> _transactionsByAccount = () {
+    final buckets = <String, List<FinanceTransaction>>{};
+    for (final transaction in _transactions) {
+      (buckets[transaction.accountId] ??= []).add(transaction);
+      final target = transaction.toAccountId;
+      if (target != null && target != transaction.accountId) {
+        (buckets[target] ??= []).add(transaction);
+      }
+    }
+    return <String, List<FinanceTransaction>>{
+      for (final entry in buckets.entries)
+        entry.key: List.unmodifiable(entry.value),
+    };
+  }();
+
+  late final List<FinanceTransaction> _transactionsByDateDesc =
+      List.unmodifiable(
+    [..._transactions]
+      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate)),
+  );
+
+  /// Transactions whose transactionDate falls in [monthKey] (`YYYY-MM`),
+  /// sorted newest first.
+  List<FinanceTransaction> transactionsForMonth(String monthKey) =>
+      _transactionsByMonth[monthKey] ?? const [];
+
+  final _balanceSheetCache = <int, LedgerBalanceSheet>{};
+  final _assetHistoryCache = <(int, bool), List<AssetGoalHistoryPoint>>{};
+  final _assetGoalSummariesCache = <int, List<AssetGoalProgressSummary>>{};
+  final _defaultMonthlyCashFlowCache = <String, CashFlowSummary>{};
+  final _monthTotalsCache = <String,
+      ({
+        double income,
+        double expense,
+        double plannedIncome,
+        double plannedExpense,
+      })>{};
+  final _statementOverridesCache = <String, Map<String, double>?>{};
 
   late final _storedOrder =
       storedCurrencyOrder(_metaValues[_currencyPriorityMetaKey]);
@@ -334,16 +401,13 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     });
   }
 
-  List<TransactionTemplate> get transactionTemplates {
-    return List.unmodifiable(_transactionTemplates);
-  }
+  List<TransactionTemplate> get transactionTemplates => _transactionTemplates;
 
-  List<RecurringTransactionRule> get recurringTransactionRules {
-    return List.unmodifiable(_recurringTransactionRules);
-  }
+  List<RecurringTransactionRule> get recurringTransactionRules =>
+      _recurringTransactionRules;
 
-  List<AssetGoal> get assetGoals =>
-      AssetGoal.readMetadata(_metaValues, baseCurrency);
+  late final List<AssetGoal> assetGoals =
+      List.unmodifiable(AssetGoal.readMetadata(_metaValues, baseCurrency));
 
   double totalAssetsByGroup(ReportGroup group) {
     return displayTotalAssetsByGroup(group);
@@ -395,17 +459,22 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     bool includeCredit = true,
   }) {
     final cutoff = cutoffDate ?? currentMonthCutoffDate();
-    final endMonth = DateTime(cutoff.year, cutoff.month);
-    AssetGoalHistoryPoint point(DateTime at) => AssetGoalHistoryPoint(
-        date: at,
-        label: monthKeyFromDate(at),
-        totalAssets: totalAssetsAt(at, includeCredit: includeCredit));
-    return [
-      for (final month
-          in _activityMonths.takeWhile((m) => m.isBefore(endMonth)))
-        point(DateTime(month.year, month.month + 1, 0, 23, 59, 59, 999)),
-      point(cutoff),
-    ];
+    return _assetHistoryCache.putIfAbsent(
+      (cutoff.microsecondsSinceEpoch, includeCredit),
+      () {
+        final endMonth = DateTime(cutoff.year, cutoff.month);
+        AssetGoalHistoryPoint point(DateTime at) => AssetGoalHistoryPoint(
+            date: at,
+            label: monthKeyFromDate(at),
+            totalAssets: totalAssetsAt(at, includeCredit: includeCredit));
+        return List.unmodifiable([
+          for (final month
+              in _activityMonths.takeWhile((m) => m.isBefore(endMonth)))
+            point(DateTime(month.year, month.month + 1, 0, 23, 59, 59, 999)),
+          point(cutoff),
+        ]);
+      },
+    );
   }
 
   /// Cutoff for asset-goal figures: [requested] (default: now), but never
@@ -429,8 +498,16 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     final goals = assetGoals;
     if (goals.isEmpty) return const [];
     final cutoff = assetGoalCutoffDate(cutoffDate);
-    return _summariesForGoals(goals, cutoff,
-        history: totalAssetHistory(cutoffDate: cutoff, includeCredit: false));
+    return _assetGoalSummariesCache.putIfAbsent(
+      cutoff.microsecondsSinceEpoch,
+      () => List.unmodifiable(
+        _summariesForGoals(
+          goals,
+          cutoff,
+          history: totalAssetHistory(cutoffDate: cutoff, includeCredit: false),
+        ),
+      ),
+    );
   }
 
   List<AssetGoalProgressSummary> _summariesForGoals(
@@ -600,19 +677,19 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   }
 
   double accountBalanceAt(String accountId, DateTime date) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     return _accountBalanceAt(account, date);
   }
 
   double accountBalanceAtBase(String accountId, DateTime date) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     return convertToBase(_accountBalanceAt(account, date), account.currency);
   }
 
   /// Credit already committed by actual/settled records, regardless of date.
   /// Planned records never affect [Account.currentBalance] and are excluded.
   double creditCardCommittedOutstandingBalance(String accountId) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     if (account.accountType != AccountType.creditCard) {
       throw ArgumentError.value(accountId, 'accountId', 'Not a credit card');
     }
@@ -630,7 +707,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     if (cutoffDate == null) {
       return creditCardCommittedOutstandingBalance(accountId);
     }
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     if (account.accountType != AccountType.creditCard) {
       throw ArgumentError.value(accountId, 'accountId', 'Not a credit card');
     }
@@ -653,7 +730,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   /// Live views omit [cutoffDate] and read [Account.currentBalance];
   /// historical views read the balance at the cutoff.
   double creditCardCreditBalance(String accountId, {DateTime? cutoffDate}) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     if (account.accountType != AccountType.creditCard) {
       throw ArgumentError.value(accountId, 'accountId', 'Not a credit card');
     }
@@ -690,13 +767,14 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     DateTime? cutoffDate,
     DateTime? now,
   }) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     final reference = cutoffDate ?? now ?? DateTime.now();
+    final cardTransactions = _transactionsByAccount[accountId] ?? const [];
     return calculateCreditCardBilling(
       account: account,
       transactions: cutoffDate == null
-          ? _transactions
-          : _transactions
+          ? cardTransactions
+          : cardTransactions
               .where((item) => !item.transactionDate.isAfter(cutoffDate)),
       now: reference,
       balanceAtCutoff: accountBalanceAt(
@@ -721,7 +799,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     String accountId,
     CreditCardBillingPeriod period,
   ) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     if (account.accountType != AccountType.creditCard) {
       throw ArgumentError.value(accountId, 'accountId', 'Not a credit card');
     }
@@ -747,19 +825,25 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     String accountId,
     DateTime statementDate,
   ) {
-    final raw = _metaValues[_creditCardStatementAmountsKey(accountId)];
-    if (raw == null || raw.trim().isEmpty) return null;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return null;
-      final amount = decoded[_statementDateKey(statementDate)];
-      if (amount is num && amount.isFinite && amount >= 0) {
-        return amount.toDouble();
+    final overrides = _statementOverridesCache.putIfAbsent(accountId, () {
+      final raw = _metaValues[_creditCardStatementAmountsKey(accountId)];
+      if (raw == null || raw.trim().isEmpty) return null;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map<String, dynamic>) return null;
+        final result = <String, double>{};
+        for (final entry in decoded.entries) {
+          final value = entry.value;
+          if (value is num && value.isFinite && value >= 0) {
+            result[entry.key] = value.toDouble();
+          }
+        }
+        return result;
+      } on FormatException {
+        return null;
       }
-    } on FormatException {
-      return null;
-    }
-    return null;
+    });
+    return overrides?[_statementDateKey(statementDate)];
   }
 
   double transactionDeltaForAccount(
@@ -804,7 +888,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
 
   AccountBalanceTrace accountBalanceTrace(
       String accountId, DateTime cutoffDate) {
-    final account = _accounts.firstWhere((item) => item.id == accountId);
+    final account = _requireAccount(accountId);
     final projection = valuationBook.projection(accountId, cutoffDate);
     var balance = projection.sourceAmount;
     final entries = <AccountBalanceTraceEntry>[];
@@ -848,41 +932,45 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
 
   /// Values all accounts at the same instant and in the ledger's base currency.
   LedgerBalanceSheet balanceSheetAt(DateTime cutoff) {
-    final assets = <ReportGroup, double>{};
-    final overdrafts = <ReportGroup, double>{};
-    var cardDebt = 0.0, loanDebt = 0.0, cardCredit = 0.0, loanCredit = 0.0;
-    for (final account in _accounts) {
-      final balance =
-          convertToBase(_accountBalanceAt(account, cutoff), account.currency);
-      if (account.accountType == AccountType.creditCard) {
-        if (balance < 0) {
-          cardDebt -= balance;
+    return _balanceSheetCache.putIfAbsent(cutoff.microsecondsSinceEpoch, () {
+      final assets = <ReportGroup, double>{};
+      final overdrafts = <ReportGroup, double>{};
+      var cardDebt = 0.0, loanDebt = 0.0, cardCredit = 0.0, loanCredit = 0.0;
+      for (final account in _accounts) {
+        final balance =
+            convertToBase(_accountBalanceAt(account, cutoff), account.currency);
+        if (account.accountType == AccountType.creditCard) {
+          if (balance < 0) {
+            cardDebt -= balance;
+          } else {
+            cardCredit += balance;
+          }
+        } else if (account.accountType == AccountType.loan) {
+          if (balance < 0) {
+            loanDebt -= balance;
+          } else {
+            loanCredit += balance;
+          }
         } else {
-          cardCredit += balance;
-        }
-      } else if (account.accountType == AccountType.loan) {
-        if (balance < 0) {
-          loanDebt -= balance;
-        } else {
-          loanCredit += balance;
-        }
-      } else {
-        final group = account.effectiveReportGroup;
-        if (balance < 0) {
-          overdrafts[group] = (overdrafts[group] ?? 0) - balance;
-        } else {
-          assets[group] = (assets[group] ?? 0) + balance;
+          final group = account.effectiveReportGroup;
+          if (balance < 0) {
+            overdrafts[group] = (overdrafts[group] ?? 0) - balance;
+          } else {
+            assets[group] = (assets[group] ?? 0) + balance;
+          }
         }
       }
-    }
-    return LedgerBalanceSheet._(
-        assets, overdrafts, cardDebt, loanDebt, cardCredit, loanCredit);
+      return LedgerBalanceSheet._(
+          assets, overdrafts, cardDebt, loanDebt, cardCredit, loanCredit);
+    });
   }
 
   List<FinanceTransaction> recentTransactions({int limit = 5}) {
-    final items = [..._transactions]
-      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
-    return items.take(limit).toList();
+    if (limit <= 0) return const [];
+    final count = limit < _transactionsByDateDesc.length
+        ? limit
+        : _transactionsByDateDesc.length;
+    return _transactionsByDateDesc.sublist(0, count);
   }
 
   Iterable<FinanceTransaction> _upcomingExpenses(DateTime asOf) {
@@ -1011,48 +1099,23 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   /// non-debt cash outflow down to zero so spending the topped-up balance and
   /// later repaying the card are never counted twice. When [accountId] is
   /// specified, reflects all movements on that cash account.
-  CashFlowSummary actualCashFlowSummaryForMonths(
-    Iterable<String> monthKeys, {
-    bool includePlanned = false,
+  CashFlowSummary _computeMonthActualCashFlow(
+    String monthKey, {
+    required bool includePlanned,
     DateTime? cutoffDate,
-    String? accountId,
     TransactionType? type,
     String? categoryId,
   }) {
-    final allowedMonths = monthKeys.toSet();
-    if (accountId != null) {
-      var inflow = 0.0;
-      var outflow = 0.0;
-      for (final transaction in _transactions) {
-        if (!allowedMonths.contains(_monthKey(transaction.transactionDate)) ||
-            (cutoffDate != null &&
-                transaction.transactionDate.isAfter(cutoffDate)) ||
-            (!includePlanned &&
-                transaction.status == TransactionStatus.planned) ||
-            (transaction.accountId != accountId &&
-                transaction.toAccountId != accountId) ||
-            (type != null && transaction.type != type) ||
-            (categoryId != null && transaction.categoryId != categoryId)) {
-          continue;
-        }
-        final delta = _actualCashFlowDelta(transaction);
-        if (delta >= 0) {
-          inflow += delta;
-        } else {
-          outflow += -delta;
-        }
-      }
-      return CashFlowSummary(inflow: inflow, outflow: outflow);
+    final bucket = _transactionsByMonth[monthKey];
+    if (bucket == null || bucket.isEmpty) {
+      return const CashFlowSummary(inflow: 0, outflow: 0);
     }
-
-    final monthInflows = <String, double>{};
-    final monthNonDebtOutflows = <String, double>{};
-    final monthDebtOutflows = <String, double>{};
-    final monthCreditTopUps = <String, double>{};
-    for (final transaction in _transactions) {
-      final key = _monthKey(transaction.transactionDate);
-      if (!allowedMonths.contains(key) ||
-          (cutoffDate != null &&
+    var inflow = 0.0;
+    var nonDebt = 0.0;
+    var debt = 0.0;
+    var topUp = 0.0;
+    for (final transaction in bucket) {
+      if ((cutoffDate != null &&
               transaction.transactionDate.isAfter(cutoffDate)) ||
           (!includePlanned &&
               transaction.status == TransactionStatus.planned) ||
@@ -1067,19 +1130,17 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
         case TransactionType.adjustment:
           if (!sourceIsCash) break;
           if (amount >= 0) {
-            monthInflows[key] = (monthInflows[key] ?? 0) + amount;
+            inflow += amount;
           } else {
-            monthNonDebtOutflows[key] =
-                (monthNonDebtOutflows[key] ?? 0) + (-amount);
+            nonDebt += -amount;
           }
           break;
         case TransactionType.expense:
           if (!sourceIsCash) break;
           if (amount >= 0) {
-            monthNonDebtOutflows[key] =
-                (monthNonDebtOutflows[key] ?? 0) + amount;
+            nonDebt += amount;
           } else {
-            monthInflows[key] = (monthInflows[key] ?? 0) + (-amount);
+            inflow += -amount;
           }
           break;
         case TransactionType.transfer:
@@ -1089,40 +1150,95 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
               targetGroup == ReportGroup.cash) {
             final delta = transferIncomingAmountInBase(transaction) - amount;
             if (delta >= 0) {
-              monthInflows[key] = (monthInflows[key] ?? 0) + delta;
+              inflow += delta;
             } else {
-              monthNonDebtOutflows[key] =
-                  (monthNonDebtOutflows[key] ?? 0) + (-delta);
+              nonDebt += -delta;
             }
           } else if (sourceGroup == ReportGroup.cash &&
               targetGroup == ReportGroup.credit) {
             if (amount >= 0) {
-              monthDebtOutflows[key] = (monthDebtOutflows[key] ?? 0) + amount;
+              debt += amount;
             } else {
-              monthInflows[key] = (monthInflows[key] ?? 0) + (-amount);
+              inflow += -amount;
             }
           } else if (sourceGroup == ReportGroup.credit &&
               targetGroup == ReportGroup.cash) {
             final incoming = transferIncomingAmountInBase(transaction);
             if (incoming >= 0) {
-              monthCreditTopUps[key] = (monthCreditTopUps[key] ?? 0) + incoming;
+              topUp += incoming;
             } else {
-              monthNonDebtOutflows[key] =
-                  (monthNonDebtOutflows[key] ?? 0) + (-incoming);
+              nonDebt += -incoming;
             }
           }
           break;
       }
     }
+    return CashFlowSummary(
+      inflow: inflow,
+      outflow: debt + (nonDebt - topUp).clamp(0.0, double.infinity),
+    );
+  }
 
+  CashFlowSummary actualCashFlowSummaryForMonths(
+    Iterable<String> monthKeys, {
+    bool includePlanned = false,
+    DateTime? cutoffDate,
+    String? accountId,
+    TransactionType? type,
+    String? categoryId,
+  }) {
+    final allowedMonths = monthKeys.toSet();
+    if (allowedMonths.isEmpty) {
+      return const CashFlowSummary(inflow: 0, outflow: 0);
+    }
+    if (accountId != null) {
+      var inflow = 0.0;
+      var outflow = 0.0;
+      final accountTxs = _transactionsByAccount[accountId] ?? const [];
+      for (final transaction in accountTxs) {
+        if (!allowedMonths.contains(_monthKey(transaction.transactionDate)) ||
+            (cutoffDate != null &&
+                transaction.transactionDate.isAfter(cutoffDate)) ||
+            (!includePlanned &&
+                transaction.status == TransactionStatus.planned) ||
+            (type != null && transaction.type != type) ||
+            (categoryId != null && transaction.categoryId != categoryId)) {
+          continue;
+        }
+        final delta = _actualCashFlowDelta(transaction);
+        if (delta >= 0) {
+          inflow += delta;
+        } else {
+          outflow += -delta;
+        }
+      }
+      return CashFlowSummary(inflow: inflow, outflow: outflow);
+    }
+
+    final useDefaultCache = !includePlanned &&
+        cutoffDate == null &&
+        type == null &&
+        categoryId == null;
     var inflow = 0.0;
     var outflow = 0.0;
     for (final key in allowedMonths) {
-      inflow += monthInflows[key] ?? 0;
-      final nonDebt = monthNonDebtOutflows[key] ?? 0;
-      final debt = monthDebtOutflows[key] ?? 0;
-      final topUp = monthCreditTopUps[key] ?? 0;
-      outflow += debt + (nonDebt - topUp).clamp(0.0, double.infinity);
+      final summary = useDefaultCache
+          ? _defaultMonthlyCashFlowCache.putIfAbsent(
+              key,
+              () => _computeMonthActualCashFlow(
+                key,
+                includePlanned: false,
+              ),
+            )
+          : _computeMonthActualCashFlow(
+              key,
+              includePlanned: includePlanned,
+              cutoffDate: cutoffDate,
+              type: type,
+              categoryId: categoryId,
+            );
+      inflow += summary.inflow;
+      outflow += summary.outflow;
     }
     return CashFlowSummary(inflow: inflow, outflow: outflow);
   }
@@ -1135,6 +1251,16 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     TransactionType? type,
     String? categoryId,
   }) {
+    if (!includePlanned &&
+        cutoffDate == null &&
+        accountId == null &&
+        type == null &&
+        categoryId == null) {
+      return _defaultMonthlyCashFlowCache.putIfAbsent(
+        monthKey,
+        () => _computeMonthActualCashFlow(monthKey, includePlanned: false),
+      );
+    }
     return actualCashFlowSummaryForMonths(
       [monthKey],
       includePlanned: includePlanned,
@@ -1459,41 +1585,54 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     );
   }
 
-  double totalIncomeForMonth(String monthKey) {
-    return _transactions
-        .where((item) =>
-            item.type == TransactionType.income &&
-            item.status != TransactionStatus.planned &&
-            _monthKey(item.transactionDate) == monthKey)
-        .fold(0, (sum, item) => sum + transactionAmountInBase(item));
+  ({
+    double income,
+    double expense,
+    double plannedIncome,
+    double plannedExpense,
+  }) _monthTotals(String monthKey) {
+    return _monthTotalsCache.putIfAbsent(monthKey, () {
+      var income = 0.0;
+      var expense = 0.0;
+      var plannedIncome = 0.0;
+      var plannedExpense = 0.0;
+      for (final item in _transactionsByMonth[monthKey] ?? const []) {
+        final isPlanned = item.status == TransactionStatus.planned;
+        if (item.type == TransactionType.income) {
+          final amount = transactionAmountInBase(item);
+          if (isPlanned) {
+            plannedIncome += amount;
+          } else {
+            income += amount;
+          }
+        } else if (item.type == TransactionType.expense) {
+          final amount = transactionAmountInBase(item);
+          if (isPlanned) {
+            plannedExpense += amount;
+          } else {
+            expense += amount;
+          }
+        }
+      }
+      return (
+        income: income,
+        expense: expense,
+        plannedIncome: plannedIncome,
+        plannedExpense: plannedExpense,
+      );
+    });
   }
 
-  double totalExpenseForMonth(String monthKey) {
-    return _transactions
-        .where((item) =>
-            item.type == TransactionType.expense &&
-            item.status != TransactionStatus.planned &&
-            _monthKey(item.transactionDate) == monthKey)
-        .fold(0, (sum, item) => sum + transactionAmountInBase(item));
-  }
+  double totalIncomeForMonth(String monthKey) => _monthTotals(monthKey).income;
 
-  double plannedIncomeForMonth(String monthKey) {
-    return _transactions
-        .where((item) =>
-            item.type == TransactionType.income &&
-            item.status == TransactionStatus.planned &&
-            _monthKey(item.transactionDate) == monthKey)
-        .fold(0, (sum, item) => sum + transactionAmountInBase(item));
-  }
+  double totalExpenseForMonth(String monthKey) =>
+      _monthTotals(monthKey).expense;
 
-  double plannedExpenseForMonth(String monthKey) {
-    return _transactions
-        .where((item) =>
-            item.type == TransactionType.expense &&
-            item.status == TransactionStatus.planned &&
-            _monthKey(item.transactionDate) == monthKey)
-        .fold(0, (sum, item) => sum + transactionAmountInBase(item));
-  }
+  double plannedIncomeForMonth(String monthKey) =>
+      _monthTotals(monthKey).plannedIncome;
+
+  double plannedExpenseForMonth(String monthKey) =>
+      _monthTotals(monthKey).plannedExpense;
 
   Future<FinanceRepository> addAccount(Account account) async {
     await database.insertAccount(account);
@@ -2870,7 +3009,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       database.replaceRecurringTransactionRules(rules);
 
   double _accountBalanceAt(Account account, DateTime date) =>
-      valuationBook.projection(account.id, date).balance;
+      valuationBook.balanceAt(account.id, date);
 
   double _transactionDeltaForAccount(
           String accountId, FinanceTransaction transaction) =>
@@ -2913,12 +3052,12 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   bool isCreditCardExcludedFromCashFunding(String accountId) =>
       _metaValues[_creditCardExcludeCashFundingKey(accountId)] == 'true';
 
-  Set<String> get _excludedCashFundingCardIds => {
-        for (final account in _accounts)
-          if (account.accountType == AccountType.creditCard &&
-              isCreditCardExcludedFromCashFunding(account.id))
-            account.id,
-      };
+  late final Set<String> _excludedCashFundingCardIds = Set.unmodifiable({
+    for (final account in _accounts)
+      if (account.accountType == AccountType.creditCard &&
+          isCreditCardExcludedFromCashFunding(account.id))
+        account.id,
+  });
 
   Future<FinanceRepository> setCreditCardExcludedFromCashFunding(
     String accountId,

@@ -33,23 +33,64 @@ class BudgetsV2Screen extends ConsumerStatefulWidget {
 
 class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  ({
+    FinanceRepository repository,
+    String month,
+    List<_BudgetPresentation> rows,
+    List<Budget> stoppedRules,
+    bool monthValued,
+    double total,
+    double allocationTotal,
+    double used,
+    double planned,
+    double rollover,
+  })? _cachedMonthView;
 
   @override
   Widget build(BuildContext context) {
     final repository =
         ref.watch(financeRepositoryProvider).valueOrNull ?? widget.repository;
     final month = monthKeyFromDate(selectedMonth);
-    final rows = _budgetRows(repository, month);
-    final stoppedRules = repository.deactivatedBudgetsForMonth(month);
-    final monthValued = repository.budgetMonthIsValued(month);
-    final total = rows.fold<double>(0, (sum, row) => sum + row.budget);
-    final allocationTotal = rows.where((row) => row.hasAllocation).fold(
-          0.0,
-          (sum, row) => sum + row.budget,
-        );
-    final used = rows.fold<double>(0, (sum, row) => sum + row.actual);
-    final planned = rows.fold<double>(0, (sum, row) => sum + row.planned);
-    final rollover = rows.fold<double>(0, (sum, row) => sum + row.rollover);
+    final cached = _cachedMonthView;
+    final view = (cached != null &&
+            identical(cached.repository, repository) &&
+            cached.month == month)
+        ? cached
+        : () {
+            final rows = _budgetRows(repository, month);
+            final stoppedRules = repository.deactivatedBudgetsForMonth(month);
+            final monthValued = repository.budgetMonthIsValued(month);
+            final total = rows.fold<double>(0, (sum, row) => sum + row.budget);
+            final allocationTotal = rows.where((row) => row.hasAllocation).fold(
+                  0.0,
+                  (sum, row) => sum + row.budget,
+                );
+            final used = rows.fold<double>(0, (sum, row) => sum + row.actual);
+            final planned =
+                rows.fold<double>(0, (sum, row) => sum + row.planned);
+            final rollover =
+                rows.fold<double>(0, (sum, row) => sum + row.rollover);
+            return _cachedMonthView = (
+              repository: repository,
+              month: month,
+              rows: rows,
+              stoppedRules: stoppedRules,
+              monthValued: monthValued,
+              total: total,
+              allocationTotal: allocationTotal,
+              used: used,
+              planned: planned,
+              rollover: rollover,
+            );
+          }();
+    final rows = view.rows;
+    final stoppedRules = view.stoppedRules;
+    final monthValued = view.monthValued;
+    final total = view.total;
+    final allocationTotal = view.allocationTotal;
+    final used = view.used;
+    final planned = view.planned;
+    final rollover = view.rollover;
     final textTheme = Theme.of(context).textTheme;
     final mono = financePaletteOf(context).monochrome;
     final now = DateTime.now();

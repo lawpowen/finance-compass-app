@@ -128,11 +128,19 @@ $coreBlock = [regex]::Match($workerSource, '(?s)const CORE = \[(.*?)\];')
 if (-not $coreBlock.Success) { throw 'build/web/service-worker.js has no CORE precache list.' }
 $coreEntries = [regex]::Matches($coreBlock.Groups[1].Value, "'\./([^']*)'") | ForEach-Object { $_.Groups[1].Value }
 if (@($coreEntries).Count -lt 10) { throw 'service-worker.js CORE precache list could not be parsed.' }
+$precacheHashes = [ordered]@{}
 foreach ($entry in $coreEntries) {
   $relative = if ($entry -eq '') { 'index.html' } else { $entry }
-  if (-not (Test-Path -LiteralPath (Join-Path 'build/web' $relative) -PathType Leaf)) {
+  $fullPath = Join-Path 'build/web' $relative
+  if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
     throw "service-worker.js precaches './$entry' but build/web/$relative does not exist."
   }
+  $precacheHashes["./$entry"] = (Get-FileHash -LiteralPath $fullPath -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+$precacheHashesJson = $precacheHashes | ConvertTo-Json
+[System.IO.File]::WriteAllText((Join-Path $webOut 'precache-hashes.json'), "$precacheHashesJson`n", [System.Text.UTF8Encoding]::new($false))
+if (-not (Test-Path -LiteralPath (Join-Path $webOut 'precache-hashes.json') -PathType Leaf)) {
+  throw 'Failed to generate build/web/precache-hashes.json.'
 }
 
 $bootstrap = Get-Content -LiteralPath 'build/web/flutter_bootstrap.js' -Raw
