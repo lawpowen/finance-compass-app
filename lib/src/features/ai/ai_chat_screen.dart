@@ -1,11 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/data/finance_repository.dart';
 import '../../core/providers/ai_chat_provider.dart';
 import '../../core/providers/repository_provider.dart';
 import '../../core/theme/finance_theme.dart';
+import '../../core/utils/month_key.dart';
 import '../shared/compass_ui.dart';
 import 'ai_markdown_view.dart';
 
@@ -58,6 +62,7 @@ class _ConversationState extends ConsumerState<_Conversation>
   final _scroll = ScrollController();
   bool _following = true;
   bool _scrollScheduled = false;
+  String? _lastSentQuestion;
 
   @override
   void initState() {
@@ -123,11 +128,49 @@ class _ConversationState extends ConsumerState<_Conversation>
     }
     final question = (suggestion ?? _input.text).trim();
     if (question.isEmpty) return;
+    _lastSentQuestion = question;
     _setFollowing(true);
     // IME grapheme clusters can contain multiple code points. Keep the draft
     // when the server's code-point limit rejects a visually shorter string.
     if (suggestion == null && question.runes.length <= 1000) _input.clear();
     ref.read(aiChatProvider.notifier).send(question);
+  }
+
+  String? _retryableQuestion(AiChatState chat) {
+    for (var i = chat.messages.length - 1; i >= 0; i--) {
+      if (chat.messages[i].role == AiChatRole.user &&
+          chat.messages[i].text.trim().isNotEmpty) {
+        return chat.messages[i].text.trim();
+      }
+    }
+    return _lastSentQuestion;
+  }
+
+  List<(String, String)> _followUpSuggestions(AiChatState chat) {
+    final lastText =
+        chat.messages.reversed.take(2).map((m) => m.text).join(' ');
+    if (lastText.contains('预算') || lastText.contains('超支')) {
+      return const [
+        ('排查高消费分类', '请按分类帮我找出本月最可压缩的前 3 项支出。'),
+        ('下月预算调整', '结合近期消费习惯，下个月各分类预算应该怎么调整？'),
+        ('检查 30 天现金', '未来 30 天有哪些到期还款，现金余额够用吗？'),
+      ];
+    }
+    if (lastText.contains('信用') ||
+        lastText.contains('账单') ||
+        lastText.contains('还款') ||
+        lastText.contains('贷款')) {
+      return const [
+        ('还款优先级', '请按到期日和金额帮我排一下近期还款优先级。'),
+        ('核对本月预算', '目前本月整体消费和各项预算剩余情况怎么样？'),
+        ('净资产趋势', '结合当前负债，我的净资产和资产目标进度如何？'),
+      ];
+    }
+    return const [
+      ('排查可压缩支出', '结合最近账本，哪些消费可以优先压缩来提高储蓄率？'),
+      ('下月还款压力', '未来 30 天有哪些信用卡和贷款到期？现金流安全吗？'),
+      ('储蓄目标评估', '按现在的月均结余速度，我的储蓄目标进展如何？'),
+    ];
   }
 
   Future<void> _showHistory() async {
@@ -378,14 +421,117 @@ class _ConversationState extends ConsumerState<_Conversation>
                         when chat.availability !=
                                 AiChatAvailability.unavailable ||
                             chat.messages.isNotEmpty)
-                      Text(error, style: TextStyle(color: palette.expense)),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                error,
+                                style: TextStyle(color: palette.expense),
+                              ),
+                            ),
+                            if (ready &&
+                                !chat.generating &&
+                                _retryableQuestion(chat) != null)
+                              TextButton.icon(
+                                key: const Key('ai-retry-last-button'),
+                                onPressed: () =>
+                                    _send(_retryableQuestion(chat)),
+                                icon: const Icon(Icons.refresh_rounded,
+                                    size: 16),
+                                label: const Text('重试上一问'),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     if (chat.generating)
-                      Semantics(
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Semantics(
                           liveRegion: true,
-                          child: Text(
-                            chat.statusText ?? '正在回答…',
-                            style: TextStyle(color: palette.textMuted),
-                          )),
+                          child: Container(
+                            key: const Key('ai-generating-status'),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: palette.surfaceAlt,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.auto_awesome_rounded,
+                                    size: 15, color: palette.accent),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    chat.statusText ?? '正在回答…',
+                                    style: TextStyle(
+                                      color: palette.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '已同步账本分析中',
+                                  style: TextStyle(
+                                    color: palette.textMuted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (ready &&
+                        !chat.generating &&
+                        chat.messages.isNotEmpty &&
+                        chat.messages.last.role == AiChatRole.assistant &&
+                        chat.messages.last.refusalReason == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: SingleChildScrollView(
+                          key: const Key('ai-followup-chips'),
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final (label, prompt)
+                                  in _followUpSuggestions(chat))
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: OutlinedButton(
+                                    onPressed: () => _send(prompt),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      minimumSize: const Size(0, 32),
+                                      side: BorderSide(color: palette.border),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                     if (ready) _composer(chat.generating),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -409,6 +555,9 @@ class _ConversationState extends ConsumerState<_Conversation>
   Widget _emptyState(AiChatState chat) {
     final availability = chat.availability;
     final session = ref.read(ledgerSyncSessionProvider);
+    final repository = ref.exists(financeRepositoryProvider)
+        ? ref.watch(financeRepositoryProvider).valueOrNull
+        : null;
     final needsLogin = session?.authenticationExpired == true ||
         session?.accountMismatch == true;
     final message = switch (availability) {
@@ -422,6 +571,10 @@ class _ConversationState extends ConsumerState<_Conversation>
         child: SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (repository != null && repository.accounts.isNotEmpty) ...[
+          _LocalBriefingCard(repository: repository),
+          const SizedBox(height: 18),
+        ],
         Icon(Icons.chat_bubble_outline_rounded,
             size: 32, color: financePaletteOf(context).accent),
         const SizedBox(height: 12),
@@ -561,6 +714,158 @@ class _MessageBubble extends StatelessWidget {
                   ),
               ]),
         ),
+      ),
+    );
+  }
+}
+
+class _LocalBriefingCard extends StatelessWidget {
+  const _LocalBriefingCard({required this.repository});
+
+  final FinanceRepository repository;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final monthKey = monthKeyFromDate(now);
+    final baseCurrency = repository.baseCurrency;
+    final cutoff = repository.currentMonthCutoffDate();
+    final sheet = repository.balanceSheetAt(cutoff);
+    final monthlyExpense = repository.totalExpenseForMonth(monthKey);
+    final monthlyBudget = repository.totalEffectiveBudgetForMonth(monthKey);
+    final budgetUsed = repository.totalBudgetExpenseForMonth(monthKey) +
+        repository.totalPlannedBudgetExpenseForMonth(monthKey);
+    final budgetPct =
+        monthlyBudget > 0 ? (budgetUsed / monthlyBudget * 100).round() : null;
+    final today = DateTime(now.year, now.month, now.day);
+    final forecast = repository.cashForecast(
+      asOf: now,
+      endInclusive: DateTime(today.year, today.month, today.day + 30),
+    );
+    final due30 = forecast.uncoveredCreditDue;
+    final prevMonthEnd = DateTime(now.year, now.month, 0, 23, 59, 59, 999);
+    final prevNetWorth = repository.balanceSheetAt(prevMonthEnd).netWorth;
+    final netWorthDelta = sheet.netWorth - prevNetWorth;
+
+    Widget metric({
+      required String title,
+      required String value,
+      required String sub,
+      Color? valueColor,
+      Color? subColor,
+    }) =>
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: textTheme.bodySmall?.copyWith(fontSize: 11)),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: valueColor ?? palette.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: subColor ?? palette.textMuted,
+                  fontFeatures: compassTabularFigures,
+                ),
+              ),
+            ],
+          ),
+        );
+
+    final budgetColor = budgetPct == null
+        ? palette.textMuted
+        : (budgetPct > 100
+            ? palette.expense
+            : (budgetPct >= 80 ? palette.warning : palette.income));
+
+    return CompassCard(
+      key: const Key('ai-local-briefing-card'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      radius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bolt_rounded, size: 16, color: palette.accent),
+              const SizedBox(width: 4),
+              Text(
+                '账本实时速览',
+                style:
+                    textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                '本地即刻计算',
+                style: textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: palette.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              metric(
+                title: '本月支出',
+                value: compassMoney(monthlyExpense,
+                    currency: baseCurrency, decimals: 0),
+                sub: budgetPct == null ? '未设预算' : '预算已用 $budgetPct%',
+                valueColor:
+                    monthlyExpense > 0 ? palette.expense : palette.textMuted,
+                subColor: budgetColor,
+              ),
+              const SizedBox(width: 10),
+              metric(
+                title: '30天预计现金',
+                value: compassMoney(forecast.endingCash,
+                    currency: baseCurrency, decimals: 0),
+                sub: due30 > 0
+                    ? '待还 ${compassMoney(due30, currency: baseCurrency, decimals: 0)}'
+                    : '无未安排到期账单',
+                valueColor: forecast.endingCash < 0
+                    ? palette.expense
+                    : palette.textPrimary,
+                subColor: due30 > 0 ? palette.warning : palette.income,
+              ),
+              const SizedBox(width: 10),
+              metric(
+                title: '当前净资产',
+                value: compassMoney(sheet.netWorth,
+                    currency: baseCurrency, decimals: 0),
+                sub: prevNetWorth != 0 && netWorthDelta.abs() >= 1
+                    ? '较上月 ${netWorthDelta > 0 ? '+' : '-'}${compassMoney(netWorthDelta.abs(), decimals: 0, showCurrency: false)}'
+                    : '负债 ${compassMoney(math.max(0, sheet.liabilities), currency: baseCurrency, decimals: 0)}',
+                valueColor: sheet.netWorth < 0
+                    ? palette.expense
+                    : palette.textPrimary,
+                subColor: prevNetWorth != 0 && netWorthDelta.abs() >= 1
+                    ? (netWorthDelta > 0 ? palette.income : palette.expense)
+                    : palette.textMuted,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

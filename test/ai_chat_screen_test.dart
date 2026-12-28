@@ -1,6 +1,7 @@
 import 'package:finance_app/src/core/ai/ai_chat_client.dart';
 import 'package:finance_app/src/core/data/finance_repository.dart';
 import 'package:finance_app/src/core/providers/ai_chat_provider.dart';
+import 'package:finance_app/src/core/providers/repository_provider.dart';
 import 'package:finance_app/src/core/settings/app_theme_style.dart';
 import 'package:finance_app/src/core/theme/finance_theme.dart';
 import 'package:finance_app/src/features/ai/ai_chat_screen.dart';
@@ -373,4 +374,73 @@ void main() {
       expect(find.text('账本分析口径'), findsOneWidget);
     });
   }
+
+  testWidgets('空状态展示本地实时账本速览卡', (tester) async {
+    _viewport(tester, const Size(430, 844));
+    final repository = FinanceRepository.preview();
+    addTearDown(repository.database.close);
+
+    final stub = _StubChat();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        financeRepositoryProvider.overrideWith(() => _FixedRepo(repository)),
+      ],
+      child: MaterialApp(
+        theme: buildFinanceTheme(AppThemeStyle.monochrome),
+        home: Consumer(
+          builder: (_, ref, __) {
+            ref.watch(financeRepositoryProvider);
+            return ProviderScope(
+              overrides: [aiChatProvider.overrideWith(() => stub)],
+              child: const AiChatScreen(),
+            );
+          },
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('ai-local-briefing-card')), findsOneWidget);
+    expect(find.text('账本实时速览'), findsOneWidget);
+  });
+
+  testWidgets('助手回复后展示上下文快捷追问芯片并支持点击追问', (tester) async {
+    _viewport(tester, const Size(430, 844));
+    final followUpStub = _StubChat(const AiChatState(
+      availability: AiChatAvailability.ready,
+      messages: [
+        AiChatMessage(role: AiChatRole.user, text: '我本月预算还剩多少？'),
+        AiChatMessage(role: AiChatRole.assistant, text: '本月预算已使用 75%。'),
+      ],
+    ));
+    await _mount(tester, followUpStub);
+    expect(find.byKey(const Key('ai-followup-chips')), findsOneWidget);
+    await tester.tap(find.text('排查高消费分类'));
+    await tester.pump();
+    expect(followUpStub.sent.single, contains('前 3 项支出'));
+  });
+
+  testWidgets('出错后支持一键重试上一问', (tester) async {
+    _viewport(tester, const Size(430, 844));
+    final errorStub = _StubChat(const AiChatState(
+      availability: AiChatAvailability.ready,
+      errorText: '暂时无法完成理财分析，请稍后再试。',
+      messages: [
+        AiChatMessage(role: AiChatRole.user, text: '帮我看下月还款安排'),
+      ],
+    ));
+    await _mount(tester, errorStub);
+    final retryBtn = find.byKey(const Key('ai-retry-last-button'));
+    expect(retryBtn, findsOneWidget);
+    await tester.tap(retryBtn);
+    await tester.pump();
+    expect(errorStub.sent, ['帮我看下月还款安排']);
+  });
+}
+
+class _FixedRepo extends FinanceRepositoryNotifier {
+  _FixedRepo(this._repository);
+  final FinanceRepository _repository;
+  @override
+  Future<FinanceRepository> build() async => _repository;
 }
