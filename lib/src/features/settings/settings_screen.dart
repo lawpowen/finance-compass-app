@@ -13,9 +13,9 @@ import '../../core/providers/repository_provider.dart';
 import '../../core/services/ai_analysis_service.dart';
 
 import '../../core/settings/app_settings_controller.dart';
+import '../../core/theme/finance_theme.dart';
 import '../../core/utils/currency_formatter.dart';
-import '../shared/screen_header.dart';
-import '../shared/section_card.dart';
+import '../shared/compass_ui.dart';
 import 'import_ledger_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -385,179 +385,230 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
     return AnimatedBuilder(
       animation: widget.settingsController,
       builder: (context, _) {
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const ScreenHeader(
-              title: '设置',
-              subtitle: '币种、备份与 AI 网关',
-            ),
-            const SizedBox(height: 16),
-            SectionCard(
-              title: '货币与汇率',
-              subtitle: '拖动排序：第一个是主币种，第二个是提示用的次币种。',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        return CompassBackground(
+          child: Center(
+            child: ConstrainedBox(
+              constraints:
+                  const BoxConstraints(maxWidth: compassSubpageMaxWidth),
+              child: ListView(
+                padding: compassScrollPadding(
+                  context,
+                  const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                ),
                 children: [
-                  SizedBox(
-                    height: 224,
-                    child: ReorderableListView.builder(
-                      shrinkWrap: true,
-                      buildDefaultDragHandles: false,
-                      itemCount: _currencyOrder.length,
-                      onReorderItem: _moveCurrency,
-                      itemBuilder: (context, index) {
-                        final currency = _currencyOrder[index];
-                        final isBase = index == 0;
-                        return ListTile(
-                          key: ValueKey(currency),
-                          contentPadding: EdgeInsets.zero,
-                          leading: ReorderableDragStartListener(
-                            index: index,
-                            child: const Icon(Icons.drag_indicator),
-                          ),
-                          title: Text(currencyOptionLabel(currency)),
-                          subtitle: Text(
-                            isBase
-                                ? '主币种：所有总额用这个单位显示'
-                                : index == 1
-                                    ? '次币种：主币种账户会提示这个换算值'
-                                    : '可用于账户和交易',
-                          ),
-                          trailing: isBase
-                              ? const Icon(Icons.star_rounded)
-                              : Text('#${index + 1}'),
-                        );
-                      },
-                    ),
+                  const CompassPageHeader(
+                    title: '设置',
+                    subtitle: '币种、备份与 AI 网关',
                   ),
-                  const SizedBox(height: 12),
-                  ..._currencyOrder
-                      .where((item) => item != _currencyOrder.first)
-                      .map((currency) {
-                    final base = _currencyOrder.first;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: TextField(
-                        key: ValueKey('exchange-rate-$currency'),
-                        controller: _rateControllers[currency],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                  const SizedBox(height: 16),
+                  CompassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('货币与汇率', style: textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          '拖动排序：第一个是主币种，第二个是提示用的次币种。',
+                          style: textTheme.bodySmall,
                         ),
-                        decoration: InputDecoration(
-                          labelText: '1 $currency = ? ${currencyLabel(base)}',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 224,
+                          child: ReorderableListView.builder(
+                            shrinkWrap: true,
+                            buildDefaultDragHandles: false,
+                            itemCount: _currencyOrder.length,
+                            onReorderItem: _moveCurrency,
+                            itemBuilder: (context, index) {
+                              final currency = _currencyOrder[index];
+                              final isBase = index == 0;
+                              return ListTile(
+                                key: ValueKey(currency),
+                                contentPadding: EdgeInsets.zero,
+                                leading: ReorderableDragStartListener(
+                                  index: index,
+                                  child: Icon(
+                                    Icons.drag_indicator,
+                                    color: palette.textMuted,
+                                  ),
+                                ),
+                                title: Text(currencyOptionLabel(currency)),
+                                subtitle: Text(
+                                  isBase
+                                      ? '主币种：所有总额用这个单位显示'
+                                      : index == 1
+                                          ? '次币种：主币种账户会提示这个换算值'
+                                          : '可用于账户和交易',
+                                ),
+                                trailing: isBase
+                                    ? Icon(
+                                        Icons.star_rounded,
+                                        color: palette.seed,
+                                      )
+                                    : Text(
+                                        '#${index + 1}',
+                                        style: textTheme.bodySmall?.copyWith(
+                                          fontFeatures: compassTabularFigures,
+                                        ),
+                                      ),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                    );
-                  }),
-                  FilledButton.tonalIcon(
-                    onPressed: _isBusy ? null : _saveExchangeRates,
-                    icon: const Icon(Icons.currency_exchange_outlined),
-                    label: const Text('保存汇率和优先级'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SectionCard(
-              title: '数据管理',
-              subtitle: '备份与迁移',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SettingsActionRow(
-                    icon: Icons.archive_outlined,
-                    title: '完整备份',
-                    subtitle: '账户、类别、预算、交易、快照和应用元资料',
-                    action: FilledButton.icon(
-                      onPressed: _isBusy
-                          ? null
-                          : () => _exportJson(
-                                fileName: 'finance_compass_export',
-                                bytesBuilder: () => ref
-                                    .read(exportMutationsProvider.notifier)
-                                    .exportJsonBytes(),
-                                successLabel: 'JSON 已保存到',
-                                validateBytes: _validateFullJsonExport,
+                        const SizedBox(height: 12),
+                        ..._currencyOrder
+                            .where((item) => item != _currencyOrder.first)
+                            .map((currency) {
+                          final base = _currencyOrder.first;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: TextField(
+                              key: ValueKey('exchange-rate-$currency'),
+                              controller: _rateControllers[currency],
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
                               ),
-                      icon: const Icon(Icons.download_outlined),
-                      label: const Text('导出 JSON'),
+                              decoration: InputDecoration(
+                                labelText:
+                                    '1 $currency = ? ${currencyLabel(base)}',
+                                border: const OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          );
+                        }),
+                        const SizedBox(height: 4),
+                        CompassPrimaryButton(
+                          label: '保存汇率和优先级',
+                          icon: Icons.currency_exchange_outlined,
+                          height: 46,
+                          onPressed: _isBusy ? null : _saveExchangeRates,
+                        ),
+                      ],
                     ),
                   ),
-                  const Divider(height: 24),
-                  _SettingsActionRow(
-                    icon: Icons.upload_file_outlined,
-                    title: '资料导入',
-                    subtitle: '从完整 JSON 备份恢复，会覆盖当前资料',
-                    action: FilledButton.tonalIcon(
-                      onPressed: _isBusy ? null : _pickAndImportJson,
-                      icon: const Icon(Icons.upload_file_outlined),
-                      label: const Text('导入 JSON'),
+                  const SizedBox(height: 16),
+                  CompassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('数据管理', style: textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text('备份与迁移', style: textTheme.bodySmall),
+                        const SizedBox(height: 14),
+                        _SettingsActionRow(
+                          icon: Icons.archive_outlined,
+                          title: '完整备份',
+                          subtitle: '账户、类别、预算、交易、快照和应用元资料',
+                          action: FilledButton.icon(
+                            onPressed: _isBusy
+                                ? null
+                                : () => _exportJson(
+                                      fileName: 'finance_compass_export',
+                                      bytesBuilder: () => ref
+                                          .read(
+                                              exportMutationsProvider.notifier)
+                                          .exportJsonBytes(),
+                                      successLabel: 'JSON 已保存到',
+                                      validateBytes: _validateFullJsonExport,
+                                    ),
+                            icon: const Icon(Icons.download_outlined),
+                            label: const Text('导出 JSON'),
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: compassHairline,
+                        ),
+                        _SettingsActionRow(
+                          icon: Icons.upload_file_outlined,
+                          title: '资料导入',
+                          subtitle: '从完整 JSON 备份恢复，会覆盖当前资料',
+                          action: FilledButton.tonalIcon(
+                            onPressed: _isBusy ? null : _pickAndImportJson,
+                            icon: const Icon(Icons.upload_file_outlined),
+                            label: const Text('导入 JSON'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  CompassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('智能分析', style: textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text('配置报表页 AI 分析网关地址', style: textTheme.bodySmall),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _gatewayUrlController,
+                          decoration: const InputDecoration(
+                            labelText: '网关地址',
+                            hintText: 'http://100.x.x.x:5000',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonalIcon(
+                          onPressed: _isBusy
+                              ? null
+                              : () async {
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
+                                  await _runBusyTask(() async {
+                                    final url =
+                                        _gatewayUrlController.text.trim();
+                                    await ref
+                                        .read(
+                                            financeRepositoryProvider.notifier)
+                                        .mutate((ledger) async {
+                                      await ledger.saveAiGatewayUrl(url);
+                                      return ledger.refresh();
+                                    });
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text('AI 网关地址已保存'),
+                                        ),
+                                      );
+                                    }
+                                  });
+                                },
+                          icon: const Icon(Icons.save_outlined),
+                          label: const Text('保存'),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: compassHairline,
+                        ),
+                        _SettingsActionRow(
+                          icon: Icons.auto_awesome_outlined,
+                          title: '跳转 AI 分析',
+                          subtitle:
+                              '分享 AI 分析 prompt；JSON 文件请先导出后在 AI App 内自行上传',
+                          action: FilledButton.icon(
+                            onPressed:
+                                _isBusy ? null : _shareExternalAiAnalysis,
+                            icon: const Icon(Icons.ios_share_outlined),
+                            label: const Text('跳转 AI 分析'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            SectionCard(
-              title: '智能分析',
-              subtitle: '配置报表页 AI 分析网关地址',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _gatewayUrlController,
-                    decoration: const InputDecoration(
-                      labelText: '网关地址',
-                      hintText: 'http://100.x.x.x:5000',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.tonalIcon(
-                    onPressed: _isBusy
-                        ? null
-                        : () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            await _runBusyTask(() async {
-                              final url = _gatewayUrlController.text.trim();
-                              await ref
-                                  .read(financeRepositoryProvider.notifier)
-                                  .mutate((ledger) async {
-                                await ledger.saveAiGatewayUrl(url);
-                                return ledger.refresh();
-                              });
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  const SnackBar(content: Text('AI 网关地址已保存')),
-                                );
-                              }
-                            });
-                          },
-                    icon: const Icon(Icons.save_outlined),
-                    label: const Text('保存'),
-                  ),
-                  const Divider(height: 24),
-                  _SettingsActionRow(
-                    icon: Icons.auto_awesome_outlined,
-                    title: '跳转 AI 分析',
-                    subtitle: '分享 AI 分析 prompt；JSON 文件请先导出后在 AI App 内自行上传',
-                    action: FilledButton.icon(
-                      onPressed: _isBusy ? null : _shareExternalAiAnalysis,
-                      icon: const Icon(Icons.ios_share_outlined),
-                      label: const Text('跳转 AI 分析'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         );
       },
     );

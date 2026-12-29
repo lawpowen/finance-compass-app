@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/finance_repository.dart';
+import '../data/preview_demo_seed.dart';
 import '../sync/ledger_sync.dart';
 import 'database_provider.dart';
+
+const _enablePreviewDemoData =
+    bool.fromEnvironment('FINANCE_PREVIEW_DEMO_DATA');
 
 /// Opt-in hosted session. The ordinary app only opens its local database.
 final ledgerSyncSessionProvider = Provider<LedgerSyncSession?>((ref) => null);
@@ -15,10 +19,14 @@ class FinanceRepositoryNotifier extends AsyncNotifier<FinanceRepository> {
   Future<void> _localMutationTail = Future<void>.value();
 
   @override
-  Future<FinanceRepository> build() {
+  Future<FinanceRepository> build() async {
     _captureScope();
     final db = ref.watch(appDatabaseProvider);
-    return FinanceRepository.load(db);
+    final loaded = await FinanceRepository.load(db);
+    if (_enablePreviewDemoData && ref.read(ledgerSyncSessionProvider) == null) {
+      return seedPreviewDemoDataIfEmpty(loaded);
+    }
+    return loaded;
   }
 
   Future<FinanceRepository?> mutate(

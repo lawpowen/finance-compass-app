@@ -5,7 +5,9 @@ import '../../core/providers/repository_provider.dart';
 
 import '../../core/data/finance_repository.dart';
 import '../../core/models/asset_snapshot.dart';
-import '../shared/compass_ui.dart' show compassMoney;
+import '../../core/theme/finance_theme.dart';
+import '../shared/compass_ui.dart'
+    show compassControlRadius, compassMoney, compassTabularFigures;
 import '../../core/utils/id_generator.dart';
 import '../shared/finance_form_fields.dart';
 
@@ -261,30 +263,59 @@ class _SnapshotEditorState extends State<_SnapshotEditor> {
                 if (changed || account == null)
                   Text(changed ? '这条快照已修改或删除，请重新打开后编辑。' : '请选择当前账本中的投资账户。'),
                 if (valuation != null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color:
-                          Theme.of(context).cardColor.withValues(alpha: 0.72),
-                      border: Border.all(color: Theme.of(context).cardColor),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('自动计算',
-                            style: Theme.of(context).textTheme.titleSmall),
-                        const SizedBox(height: 8),
-                        Text(
-                            '累计投入成本 ${nativeAmount(valuation.cumulativeCost)}'),
-                        const SizedBox(height: 4),
-                        Text('净投入 ${nativeAmount(valuation.netInvestment)}'),
-                        const SizedBox(height: 4),
-                        Text('资金净收益 ${nativeAmount(valuation.gain)}'),
-                      ],
-                    ),
-                  ),
+                  () {
+                    final palette = financePaletteOf(context);
+                    final gainColor = valuation.gain >= 0
+                        ? palette.income
+                        : palette.expense;
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(compassControlRadius),
+                        color: palette.surfaceAlt.withValues(alpha: .72),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '自动计算',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '累计投入成本 ${nativeAmount(valuation.cumulativeCost)}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontFeatures: compassTabularFigures),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '净投入 ${nativeAmount(valuation.netInvestment)}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontFeatures: compassTabularFigures),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '资金净收益 ${nativeAmount(valuation.gain)}',
+                            style: TextStyle(
+                              color: gainColor,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: compassTabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }(),
               ],
             ),
           ),

@@ -12,6 +12,7 @@ import '../../core/providers/mutations/transaction_mutations.dart';
 import '../../core/providers/repository_provider.dart';
 import '../../core/theme/finance_theme.dart';
 import '../../core/utils/currency_formatter.dart' show moneyDisplayParts;
+import '../shared/category_icons.dart';
 import '../shared/compass_ui.dart';
 import '../shared/finance_action_menu_button.dart';
 import 'transaction_automation_pages.dart';
@@ -2613,7 +2614,12 @@ class _TransactionRow extends StatelessWidget {
   }) =>
       Row(
         children: [
-          CompassIconBadge(icon: _typeIcon(item.type), color: color),
+          CompassIconBadge(
+            icon: item.categoryId != null
+                ? categoryIcon(repository.categoryHierarchy.byId[item.categoryId])
+                : _typeIcon(item.type),
+            color: color,
+          ),
           const SizedBox(width: 11),
           Expanded(
             child: Column(

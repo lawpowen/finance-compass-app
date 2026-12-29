@@ -158,18 +158,18 @@ void main() {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);
     final repository = await FinanceRepository.load(database);
-    final year = DateTime.now().year;
     await tester.pumpWidget(
       MaterialApp(
         theme: buildFinanceTheme(AppThemeStyle.abyss),
         home: Scaffold(body: ReportsV2Screen(repository: repository)),
       ),
     );
-    await tester.tap(find.text('$year年至今'));
+    await tester.tap(find.byKey(const Key('reports-range-12m')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('最近 12 个月'));
-    await tester.pumpAndSettle();
-    expect(find.text('最近12个月'), findsOneWidget);
+    expect(
+      find.textContaining('12 个月'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('currency preview uses the ledger pair and persists choices',

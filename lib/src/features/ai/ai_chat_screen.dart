@@ -22,12 +22,20 @@ const _suggestions = [
 ];
 
 class AiChatEntryButton extends StatelessWidget {
-  const AiChatEntryButton({super.key});
+  const AiChatEntryButton({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => IconButton(
         tooltip: 'AI 理财助手',
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
+        padding: compact ? EdgeInsets.zero : null,
+        constraints:
+            compact ? const BoxConstraints.tightFor(width: 38, height: 38) : null,
+        icon: Icon(
+          Icons.chat_bubble_outline_rounded,
+          size: compact ? 20 : 24,
+        ),
         onPressed: () {
           final container = ProviderScope.containerOf(context, listen: false);
           Navigator.of(context).push(MaterialPageRoute<void>(
@@ -329,7 +337,8 @@ class _ConversationState extends ConsumerState<_Conversation>
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 832),
+              constraints:
+                  const BoxConstraints(maxWidth: compassSubpageMaxWidth),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
@@ -602,32 +611,48 @@ class _ConversationState extends ConsumerState<_Conversation>
     ));
   }
 
-  Widget _composer(bool generating) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+  Widget _composer(bool generating) {
+    final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
           Expanded(
-            child: Focus(
-              onKeyEvent: (_, event) {
-                final enter = event.logicalKey == LogicalKeyboardKey.enter ||
-                    event.logicalKey == LogicalKeyboardKey.numpadEnter;
-                if (!enter ||
-                    HardwareKeyboard.instance.isShiftPressed ||
-                    _composing ||
-                    event is! KeyDownEvent) {
-                  return KeyEventResult.ignored;
-                }
-                _send();
-                return KeyEventResult.handled;
-              },
-              child: TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 3,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                maxLength: 1000,
-                decoration:
-                    const InputDecoration(hintText: '问问我的账本…', counterText: ''),
+            child: CompassCard(
+              radius: isLiquidGlass ? 24 : compassCardRadius,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: Focus(
+                onKeyEvent: (_, event) {
+                  final enter = event.logicalKey == LogicalKeyboardKey.enter ||
+                      event.logicalKey == LogicalKeyboardKey.numpadEnter;
+                  if (!enter ||
+                      HardwareKeyboard.instance.isShiftPressed ||
+                      _composing ||
+                      event is! KeyDownEvent) {
+                    return KeyEventResult.ignored;
+                  }
+                  _send();
+                  return KeyEventResult.handled;
+                },
+                child: TextField(
+                  controller: _input,
+                  minLines: 1,
+                  maxLines: 3,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    hintText: '问问我的账本…',
+                    counterText: '',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
               ),
             ),
           ),
@@ -650,8 +675,10 @@ class _ConversationState extends ConsumerState<_Conversation>
               ),
               child: const Icon(Icons.arrow_upward_rounded),
             ),
-        ]),
-      );
+        ],
+      ),
+    );
+  }
 }
 
 class _MessageBubble extends StatelessWidget {
@@ -661,58 +688,81 @@ class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final assistant = message.role == AiChatRole.assistant;
     if (message.text.isEmpty) return const SizedBox.shrink();
     final refused = message.refusalReason != null;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (refused)
+          Icon(Icons.info_outline_rounded, size: 18, color: palette.textMuted),
+        if (assistant && !refused)
+          AiMarkdownView(data: message.text)
+        else
+          SelectableText(
+            message.text,
+            style: TextStyle(
+              color: refused ? palette.textMuted : palette.textPrimary,
+            ),
+          ),
+        if (assistant)
+          IconButton(
+            tooltip: '复制回复',
+            icon: const Icon(Icons.copy_outlined, size: 16),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                await Clipboard.setData(ClipboardData(text: message.text));
+                if (context.mounted) {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('已复制回复')),
+                  );
+                }
+              } on Exception {
+                if (context.mounted) {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('无法访问剪贴板，请选择文字复制。')),
+                  );
+                }
+              }
+            },
+          ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Align(
         alignment: assistant ? Alignment.centerLeft : Alignment.centerRight,
-        child: Container(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 700),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: assistant ? palette.surface : palette.surfaceAlt,
-            border: Border.all(color: palette.border),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (refused)
-                  Icon(Icons.info_outline_rounded,
-                      size: 18, color: palette.textMuted),
-                if (assistant && !refused)
-                  AiMarkdownView(data: message.text)
-                else
-                  SelectableText(message.text,
-                      style: TextStyle(
-                          color: refused
-                              ? palette.textMuted
-                              : palette.textPrimary)),
-                if (assistant)
-                  IconButton(
-                    tooltip: '复制回复',
-                    icon: const Icon(Icons.copy_outlined, size: 16),
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      try {
-                        await Clipboard.setData(
-                            ClipboardData(text: message.text));
-                        if (context.mounted) {
-                          messenger.showSnackBar(
-                              const SnackBar(content: Text('已复制回复')));
-                        }
-                      } on Exception {
-                        if (context.mounted) {
-                          messenger.showSnackBar(const SnackBar(
-                              content: Text('无法访问剪贴板，请选择文字复制。')));
-                        }
-                      }
-                    },
+          child: assistant
+              ? CompassCard(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: content,
+                )
+              : Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: isLiquidGlass
+                        ? (palette.selectedSurface ?? palette.surfaceAlt)
+                            .withValues(alpha: isDark ? .68 : .74)
+                        : palette.surfaceAlt,
+                    border: Border.all(
+                      color: isLiquidGlass
+                          ? Colors.white.withValues(alpha: isDark ? .20 : .80)
+                          : palette.border,
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      isLiquidGlass ? 20 : compassCardRadius,
+                    ),
                   ),
-              ]),
+                  child: content,
+                ),
         ),
       ),
     );
@@ -799,7 +849,6 @@ class _LocalBriefingCard extends StatelessWidget {
     return CompassCard(
       key: const Key('ai-local-briefing-card'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      radius: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

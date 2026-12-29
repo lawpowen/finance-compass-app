@@ -520,7 +520,7 @@ class _CompassDockState extends State<_CompassDock> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final enableBlur = !cpuSoftwareWeb && palette.dockBlurSigma > 0;
-    final effectiveSigma = math.min(palette.dockBlurSigma, 20.0);
+    final effectiveSigma = math.min(palette.dockBlurSigma, 24.0);
     final effectiveSurfaceAlpha = cpuSoftwareWeb
         ? math.max(
             palette.dockSurfaceAlpha,
@@ -535,31 +535,33 @@ class _CompassDockState extends State<_CompassDock> {
               colors: isDark
                   ? (cpuSoftwareWeb
                       ? [
-                          palette.surfaceAlt.withValues(alpha: .94),
-                          palette.surface.withValues(alpha: .90),
                           palette.surfaceAlt.withValues(alpha: .92),
+                          palette.surface.withValues(alpha: .88),
+                          palette.surfaceAlt.withValues(alpha: .90),
                         ]
                       : [
-                          palette.surfaceAlt.withValues(alpha: .76),
-                          palette.surface.withValues(alpha: .64),
-                          palette.cardTint.withValues(alpha: .72),
+                          const Color(0xFF1F3858).withValues(alpha: .46),
+                          const Color(0xFF0C1A2E).withValues(alpha: .36),
+                          const Color(0xFF172E4C).withValues(alpha: .44),
                         ])
                   : (cpuSoftwareWeb
                       ? [
                           Colors.white.withValues(alpha: .88),
-                          const Color(0xFFE6F4FF).withValues(alpha: .82),
+                          const Color(0xFFEAF5FF).withValues(alpha: .84),
                           Colors.white.withValues(alpha: .86),
                         ]
                       : [
-                          Colors.white.withValues(alpha: .64),
-                          const Color(0xFFE6F4FF).withValues(alpha: .48),
-                          Colors.white.withValues(alpha: .58),
+                          Colors.white.withValues(alpha: .46),
+                          const Color(0xFFEAF6FF).withValues(alpha: .30),
+                          Colors.white.withValues(alpha: .42),
                         ]),
             ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: isDark ? .20 : .72),
-              width: 1.0,
-            ),
+            border: cpuSoftwareWeb
+                ? Border.all(
+                    color: Colors.white.withValues(alpha: isDark ? .20 : .78),
+                    width: 1.0,
+                  )
+                : null,
             borderRadius: radius,
           )
         : BoxDecoration(
@@ -591,31 +593,40 @@ class _CompassDockState extends State<_CompassDock> {
                           if (_supportsHover(event.kind)) _clearHover();
                         },
                         child: RepaintBoundary(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: radius,
-                              boxShadow: [
-                                if (palette.dockShadowColor case final shadow?)
-                                  BoxShadow(
-                                    color: shadow,
-                                    blurRadius: cpuSoftwareWeb
-                                        ? 0
-                                        : (isLiquidGlass ? 22 : 14),
-                                    offset: Offset(
-                                      0,
-                                      cpuSoftwareWeb
-                                          ? 1
-                                          : (isLiquidGlass ? 8 : 4),
-                                    ),
-                                  )
-                                else if (!palette.monochrome)
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: .17),
-                                    blurRadius: cpuSoftwareWeb ? 0 : 14,
-                                    offset: Offset(0, cpuSoftwareWeb ? 1 : 4),
-                                  ),
-                              ],
-                            ),
+                          child: compassGlassOuterShadow(
+                            borderRadius: radius,
+                            shadowColor: isLiquidGlass && !cpuSoftwareWeb
+                                ? (palette.dockShadowColor ?? Colors.black26)
+                                    .withValues(alpha: isDark ? .52 : .20)
+                                : null,
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: radius,
+                                boxShadow: isLiquidGlass
+                                    ? const []
+                                    : [
+                                        if (palette.dockShadowColor
+                                            case final shadow?)
+                                          BoxShadow(
+                                            color: shadow,
+                                            blurRadius:
+                                                cpuSoftwareWeb ? 0 : 14,
+                                            offset: Offset(
+                                                0, cpuSoftwareWeb ? 1 : 4),
+                                          )
+                                        else if (!palette.monochrome)
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: .17),
+                                            blurRadius:
+                                                cpuSoftwareWeb ? 0 : 14,
+                                            offset: Offset(
+                                                0, cpuSoftwareWeb ? 1 : 4),
+                                          ),
+                                      ],
+                              ),
                             child: ClipRRect(
                               borderRadius: radius,
                               child: BackdropFilter(
@@ -630,75 +641,98 @@ class _CompassDockState extends State<_CompassDock> {
                                   borderRadius: radius,
                                   child: DecoratedBox(
                                     decoration: dockSurfaceDecoration,
-                                    child: NavigationBarTheme(
-                                      data: NavigationBarTheme.of(context)
-                                          .copyWith(
-                                        iconTheme: WidgetStatePropertyAll(
-                                          IconThemeData(
-                                            size: iconSize,
-                                            color: palette.textMuted,
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        // iOS 26 sliding liquid-glass lens droplet
+                                        if (isLiquidGlass)
+                                          _DockLiquidLensIndicator(
+                                            selectedIndex: selectedIndex,
+                                            count: _destinations.length,
+                                            dockWidth: dockWidth,
+                                            dockHeight: height,
+                                            desktop: desktop,
+                                            palette: palette,
+                                            isDark: isDark,
+                                            cpuSoftwareWeb: cpuSoftwareWeb,
+                                            disableAnimations:
+                                                disableAnimations,
                                           ),
-                                        ),
-                                        overlayColor:
-                                            WidgetStateProperty.resolveWith(
-                                          (states) => states
-                                                  .contains(WidgetState.pressed)
-                                              ? palette.seed
-                                                  .withValues(alpha: .10)
-                                              : Colors.transparent,
-                                        ),
-                                        labelTextStyle:
-                                            WidgetStateProperty.resolveWith(
-                                          (states) => TextStyle(
-                                            fontSize: 11,
-                                            height: 1.15,
-                                            color: states.contains(
-                                                    WidgetState.selected)
-                                                ? palette.seed
-                                                : palette.textMuted,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      child: NavigationBar(
-                                        height: height,
-                                        selectedIndex: selectedIndex,
-                                        backgroundColor: Colors.transparent,
-                                        surfaceTintColor: Colors.transparent,
-                                        elevation: 0,
-                                        indicatorColor: Colors.transparent,
-                                        animationDuration: disableAnimations
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 180),
-                                        labelBehavior:
-                                            NavigationDestinationLabelBehavior
-                                                .alwaysHide,
-                                        destinations: [
-                                          for (var i = 0;
-                                              i < _destinations.length;
-                                              i++)
-                                            NavigationDestination(
-                                              icon: _DockAnimatedIcon(
-                                                index: i,
-                                                icon: i == selectedIndex
-                                                    ? _destinations[i]
-                                                        .selectedIcon
-                                                    : _destinations[i].icon,
-                                                selected: i == selectedIndex,
-                                                hoveredIndex: _hoveredIndex,
-                                                desktop: desktop,
-                                                palette: palette,
-                                                cpuSoftwareWeb: cpuSoftwareWeb,
-                                                disableAnimations:
-                                                    disableAnimations,
+                                        NavigationBarTheme(
+                                          data: NavigationBarTheme.of(context)
+                                              .copyWith(
+                                            iconTheme: WidgetStatePropertyAll(
+                                              IconThemeData(
+                                                size: iconSize,
+                                                color: palette.textMuted,
                                               ),
-                                              label: _destinations[i].label,
-                                              tooltip: '',
                                             ),
-                                        ],
-                                        onDestinationSelected:
-                                            widget.onSelected,
-                                      ),
+                                            overlayColor:
+                                                WidgetStateProperty.resolveWith(
+                                              (states) => states.contains(
+                                                      WidgetState.pressed)
+                                                  ? palette.seed
+                                                      .withValues(alpha: .10)
+                                                  : Colors.transparent,
+                                            ),
+                                            labelTextStyle:
+                                                WidgetStateProperty.resolveWith(
+                                              (states) => TextStyle(
+                                                fontSize: 11,
+                                                height: 1.15,
+                                                color: states.contains(
+                                                        WidgetState.selected)
+                                                    ? palette.seed
+                                                    : palette.textMuted,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                          child: NavigationBar(
+                                            height: height,
+                                            selectedIndex: selectedIndex,
+                                            backgroundColor: Colors.transparent,
+                                            surfaceTintColor:
+                                                Colors.transparent,
+                                            elevation: 0,
+                                            indicatorColor: Colors.transparent,
+                                            animationDuration: disableAnimations
+                                                ? Duration.zero
+                                                : const Duration(
+                                                    milliseconds: 180),
+                                            labelBehavior:
+                                                NavigationDestinationLabelBehavior
+                                                    .alwaysHide,
+                                            destinations: [
+                                              for (var i = 0;
+                                                  i < _destinations.length;
+                                                  i++)
+                                                NavigationDestination(
+                                                  icon: _DockAnimatedIcon(
+                                                    index: i,
+                                                    icon: i == selectedIndex
+                                                        ? _destinations[i]
+                                                            .selectedIcon
+                                                        : _destinations[i].icon,
+                                                    selected:
+                                                        i == selectedIndex,
+                                                    hoveredIndex: _hoveredIndex,
+                                                    desktop: desktop,
+                                                    palette: palette,
+                                                    cpuSoftwareWeb:
+                                                        cpuSoftwareWeb,
+                                                    disableAnimations:
+                                                        disableAnimations,
+                                                  ),
+                                                  label: _destinations[i].label,
+                                                  tooltip: '',
+                                                ),
+                                            ],
+                                            onDestinationSelected:
+                                                widget.onSelected,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -707,6 +741,7 @@ class _CompassDockState extends State<_CompassDock> {
                           ),
                         ),
                       ),
+                    ),
                     ),
                     _DockFloatingLabel(
                       hoveredIndex: _hoveredIndex,
@@ -778,9 +813,10 @@ class _DockAnimatedIcon extends StatelessWidget {
     // A bounded curve keeps the capsule inside the pill on interrupted hovers.
     const curve = Curves.easeOutCubic;
     final showCapsule = selected || isHovered;
+    final showIconCapsule = isLiquidGlass ? (isHovered && !selected) : showCapsule;
     final Color? capsuleColor = switch ((isLiquidGlass, selected, isHovered)) {
       (true, true, _) => null,
-      (true, false, true) => Colors.white.withValues(alpha: isDark ? .14 : .50),
+      (true, false, true) => Colors.white.withValues(alpha: isDark ? .14 : .46),
       (false, true, _) => palette.selectedSurface ??
           (palette.monochrome
               ? palette.surfaceAlt
@@ -812,37 +848,18 @@ class _DockAnimatedIcon extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: capsuleColor,
-            gradient: isLiquidGlass && selected
-                ? LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: isDark
-                        ? [
-                            palette.selectedSurface ?? palette.surfaceAlt,
-                            palette.surfaceAlt.withValues(alpha: .88),
-                          ]
-                        : [
-                            Colors.white.withValues(alpha: .94),
-                            const Color(0xFFD6EEFF).withValues(alpha: .78),
-                          ],
-                  )
-                : null,
             borderRadius: BorderRadius.circular(999),
-            border: isLiquidGlass && showCapsule
+            border: isLiquidGlass && showIconCapsule
                 ? Border.all(
                     color: Colors.white.withValues(
-                      alpha: isDark
-                          ? (selected ? .32 : .20)
-                          : (selected ? .90 : .72),
+                      alpha: isDark ? .20 : .72,
                     ),
                   )
                 : null,
             boxShadow: [
-              if (!cpuSoftwareWeb && (isHovered || isLiquidGlass && selected))
+              if (!cpuSoftwareWeb && !isLiquidGlass && isHovered)
                 BoxShadow(
-                  color: isLiquidGlass
-                      ? const Color(0x2B0A6ED1)
-                      : palette.seed.withValues(alpha: .18),
+                  color: palette.seed.withValues(alpha: .18),
                   blurRadius: desktop ? 2.5 : 1.5,
                   spreadRadius: -1.5,
                   offset: const Offset(0, 1),
@@ -852,6 +869,90 @@ class _DockAnimatedIcon extends StatelessWidget {
           child: Icon(
             icon,
             color: showCapsule ? palette.seed : palette.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockLiquidLensIndicator extends StatelessWidget {
+  const _DockLiquidLensIndicator({
+    required this.selectedIndex,
+    required this.count,
+    required this.dockWidth,
+    required this.dockHeight,
+    required this.desktop,
+    required this.palette,
+    required this.isDark,
+    required this.cpuSoftwareWeb,
+    required this.disableAnimations,
+  });
+
+  final int selectedIndex;
+  final int count;
+  final double dockWidth;
+  final double dockHeight;
+  final bool desktop;
+  final FinanceThemePalette palette;
+  final bool isDark;
+  final bool cpuSoftwareWeb;
+  final bool disableAnimations;
+
+  @override
+  Widget build(BuildContext context) {
+    final slotWidth = dockWidth / count;
+    final lensWidth = math.min(slotWidth - 8, desktop ? 56.0 : 48.0);
+    final lensHeight = desktop ? 42.0 : 38.0;
+    final start = selectedIndex * slotWidth + (slotWidth - lensWidth) / 2;
+    final top = (dockHeight - lensHeight) / 2;
+    final radius = BorderRadius.circular(999);
+
+    return AnimatedPositionedDirectional(
+      start: start,
+      top: top,
+      width: lensWidth,
+      height: lensHeight,
+      duration:
+          disableAnimations ? Duration.zero : const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? [
+                      Colors.white.withValues(alpha: .26),
+                      palette.seed.withValues(alpha: .24),
+                      Colors.white.withValues(alpha: .14),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: .94),
+                      const Color(0xFFE2F2FF).withValues(alpha: .72),
+                      Colors.white.withValues(alpha: .86),
+                    ],
+            ),
+            boxShadow: cpuSoftwareWeb
+                ? const []
+                : [
+                    BoxShadow(
+                      color: isDark
+                          ? palette.seed.withValues(alpha: .28)
+                          : const Color(0x2E0066D6),
+                      blurRadius: 12,
+                      spreadRadius: -2,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+          ),
+          child: compassGlassHighlight(
+            color: palette.glassHighlightColor,
+            borderRadius: radius,
+            intensity: .95,
+            child: const SizedBox.expand(),
           ),
         ),
       ),

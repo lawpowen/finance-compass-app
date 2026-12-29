@@ -90,15 +90,24 @@ class SettingsV2Screen extends StatelessWidget {
                 ],
               ),
             )
-          : TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search_rounded, size: 20),
-                hintText: '搜索设置',
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 10),
+          : CompassCard(
+              radius: compassControlRadius,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextField(
+                decoration: const InputDecoration(
+                  filled: false,
+                  fillColor: Colors.transparent,
+                  prefixIcon: Icon(Icons.search_rounded, size: 20),
+                  hintText: '搜索设置',
+                  isDense: true,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 11),
+                ),
+                readOnly: true,
+                onTap: openSearch,
               ),
-              readOnly: true,
-              onTap: openSearch,
             ),
     );
     final about = IconButton(
@@ -195,7 +204,6 @@ class SettingsV2Screen extends StatelessWidget {
                       SizedBox(
                         width: 288,
                         child: CompassCard(
-                          radius: 16,
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,19 +248,27 @@ class SettingsV2Screen extends StatelessWidget {
         CompassPageHeader(title: '设置', actions: [about]),
         const SizedBox(height: 14),
         search,
-        const SizedBox(height: 12),
-        profile,
-        const Divider(),
-        version,
-        if (syncSettings case final actions?) ...[
-          const Divider(),
-          actions,
-        ],
+        const SizedBox(height: 14),
+        CompassCard(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              profile,
+              compassHairline,
+              version,
+              if (syncSettings case final actions?) ...[
+                compassHairline,
+                actions,
+              ],
+            ],
+          ),
+        ),
         for (final section in sections) ...[
-          const Divider(),
-          const SizedBox(height: 10),
-          ...section.children,
+          const SizedBox(height: 12),
+          section.desktopCard(),
         ],
+        const SizedBox(height: 84),
       ],
     );
   }
@@ -625,7 +641,6 @@ class _SettingsSection {
       ];
 
   Widget desktopCard() => CompassCard(
-        radius: 16,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
