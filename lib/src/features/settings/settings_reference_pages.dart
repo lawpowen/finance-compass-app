@@ -173,39 +173,61 @@ class _CurrencyDisplayPageState extends ConsumerState<CurrencyDisplayPage> {
             baseCurrency: base,
           );
 
+    final palette = financePaletteOf(context);
     return _SettingsDetailShell(
       title: '货币、汇率与显示',
+      footer: CompassPrimaryButton(
+        label: '应用并保存',
+        onPressed: _saveDisplayPreferences,
+      ),
       children: [
         const CompassSectionLabel('换算预览'),
         Row(
           children: [
             Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  border: Border.all(color: FinanceColors.compassTeal),
-                  borderRadius: BorderRadius.circular(6),
+              child: CompassCard(
+                padding: const EdgeInsets.all(16),
+                radius: compassCompactCardRadius,
+                borderColor: palette.seed.withValues(alpha: .55),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _previewMoney(1000, base, symbol, separator),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                      fontFeatures: compassTabularFigures,
+                    ),
+                  ),
                 ),
-                child: Text(_previewMoney(1000, base, symbol, separator),
-                    style: const TextStyle(fontSize: 18)),
               ),
             ),
             if (secondary != null && rate != null) ...[
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Icon(Icons.arrow_forward_rounded),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  color: palette.textMuted,
+                ),
               ),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: FinanceColors.compassBorder),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    _previewMoney(1000 / rate, secondary, symbol, separator),
-                    style: const TextStyle(
-                        color: FinanceColors.compassTeal, fontSize: 18),
+                child: CompassCard(
+                  padding: const EdgeInsets.all(16),
+                  radius: compassCompactCardRadius,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _previewMoney(1000 / rate, secondary, symbol, separator),
+                      style: TextStyle(
+                        color: palette.seed,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: compassTabularFigures,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -215,78 +237,111 @@ class _CurrencyDisplayPageState extends ConsumerState<CurrencyDisplayPage> {
         if (secondary != null && rate != null) ...[
           const SizedBox(height: 10),
           Center(
-              child: Text('1 $secondary = $base ${rate.toStringAsFixed(4)}')),
+            child: Text(
+              '1 $secondary = $base ${rate.toStringAsFixed(4)}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFeatures: compassTabularFigures,
+                  ),
+            ),
+          ),
         ],
-        const SizedBox(height: 22),
-        CompassSettingsRow(
-          icon: Icons.monetization_on_outlined,
-          title: '主币种',
-          value: base,
-          onTap: _openFullSettings,
-        ),
-        CompassSettingsRow(
-          icon: Icons.sell_outlined,
-          title: '辅助币种',
-          value: secondary ?? '未设置',
-          onTap: _openFullSettings,
-        ),
-        const SizedBox(height: 20),
-        const CompassSectionLabel('显示方式'),
-        _ChoiceSetting(
-          icon: Icons.account_balance_wallet_outlined,
-          labels: [currencyLabel(base), base],
-          selected: symbol,
-          onChanged: (value) => setState(
-              () => _symbolDraft = value == savedSymbol ? null : value),
-        ),
-        _ChoiceSetting(
-          icon: Icons.format_quote_outlined,
-          labels: const ['1,234.56', '1 234,56'],
-          selected: separator,
-          onChanged: (value) => setState(
-              () => _separatorDraft = value == savedSeparator ? null : value),
-        ),
-        CompassSettingsRow(
-          icon: Icons.grid_view_rounded,
-          title: '小数位',
-          value: '2',
-          onTap: _openFullSettings,
-        ),
-        const SizedBox(height: 20),
-        const CompassSectionLabel('其他币种汇率'),
-        ...repository.currencyPriority.where((code) => code != base).map(
-              (code) => _RateRow(
-                code: code,
-                value: repository.hasExchangeRate(code)
-                    ? '$base ${repository.exchangeRatesToBase[code]!.toStringAsFixed(4)}'
-                    : '未估值',
+        const SizedBox(height: 18),
+        CompassCard(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Column(
+            children: [
+              CompassSettingsRow(
+                icon: Icons.monetization_on_outlined,
+                title: '主币种',
+                value: base,
                 onTap: _openFullSettings,
               ),
-            ),
-        CompassSettingsRow(
-          icon: Icons.format_list_bulleted_rounded,
-          title: '管理币种顺序',
-          onTap: _openFullSettings,
+              compassHairline,
+              CompassSettingsRow(
+                icon: Icons.sell_outlined,
+                title: '辅助币种',
+                value: secondary ?? '未设置',
+                onTap: _openFullSettings,
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+        const CompassSectionLabel('显示方式'),
+        CompassCard(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: Column(
+            children: [
+              _ChoiceSetting(
+                icon: Icons.account_balance_wallet_outlined,
+                labels: [currencyLabel(base), base],
+                selected: symbol,
+                onChanged: (value) => setState(
+                    () => _symbolDraft = value == savedSymbol ? null : value),
+              ),
+              _ChoiceSetting(
+                icon: Icons.format_quote_outlined,
+                labels: const ['1,234.56', '1 234,56'],
+                selected: separator,
+                onChanged: (value) => setState(() =>
+                    _separatorDraft = value == savedSeparator ? null : value),
+              ),
+              compassHairline,
+              CompassSettingsRow(
+                icon: Icons.grid_view_rounded,
+                title: '小数位',
+                value: '2',
+                onTap: _openFullSettings,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const CompassSectionLabel('其他币种汇率'),
+        CompassCard(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Column(
+            children: [
+              for (final code
+                  in repository.currencyPriority.where((c) => c != base)) ...[
+                _RateRow(
+                  code: code,
+                  value: repository.hasExchangeRate(code)
+                      ? '$base ${repository.exchangeRatesToBase[code]!.toStringAsFixed(4)}'
+                      : '未估值',
+                  onTap: _openFullSettings,
+                ),
+                compassHairline,
+              ],
+              CompassSettingsRow(
+                icon: Icons.format_list_bulleted_rounded,
+                title: '管理币种顺序',
+                onTap: _openFullSettings,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         const CompassSectionLabel('应用范围'),
-        CompassSettingsRow(
-          icon: Icons.bar_chart_rounded,
-          title: '总览与报表',
-          value: '使用主币种',
-          onTap: _openFullSettings,
-        ),
-        CompassSettingsRow(
-          icon: Icons.info_outline_rounded,
-          title: '非主币种金额',
-          value: '显示换算提示',
-          onTap: _openFullSettings,
-        ),
-        const SizedBox(height: 18),
-        CompassPrimaryButton(
-          label: '应用并保存',
-          color: FinanceColors.compassTeal,
-          onPressed: _saveDisplayPreferences,
+        CompassCard(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Column(
+            children: [
+              CompassSettingsRow(
+                icon: Icons.bar_chart_rounded,
+                title: '总览与报表',
+                value: '使用主币种',
+                onTap: _openFullSettings,
+              ),
+              compassHairline,
+              CompassSettingsRow(
+                icon: Icons.info_outline_rounded,
+                title: '非主币种金额',
+                value: '显示换算提示',
+                onTap: _openFullSettings,
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -1046,30 +1101,37 @@ class _SettingsDetailShell extends StatelessWidget {
   const _SettingsDetailShell({
     required this.title,
     required this.children,
+    this.footer,
   });
   final String title;
   final List<Widget> children;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.transparent,
+        bottomNavigationBar:
+            footer == null ? null : CompassStickyFooter(child: footer!),
         body: CompassBackground(
           child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Row(
+            bottom: footer == null,
+            child: Center(
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: compassSubpageMaxWidth),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                   children: [
-                    const CompassBackButton(),
-                    const Spacer(),
-                    Text(title, style: Theme.of(context).textTheme.titleLarge),
-                    const Spacer(),
-                    const SizedBox(width: 24),
+                    CompassPageHeader(
+                      leading: const CompassBackButton(),
+                      title: title,
+                      centered: true,
+                    ),
+                    const SizedBox(height: 18),
+                    ...children,
                   ],
                 ),
-                const SizedBox(height: 24),
-                ...children,
-              ],
+              ),
             ),
           ),
         ),
@@ -1094,7 +1156,9 @@ class _ChoiceSetting extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-                width: 38, child: Icon(icon, color: FinanceColors.compassTeal)),
+              width: 38,
+              child: Icon(icon, color: financePaletteOf(context).seed),
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: CompassSegmentedControl(
@@ -1262,39 +1326,44 @@ class _AppearancePageState extends State<AppearancePage> {
       child: Builder(
         builder: (themedContext) {
           final palette = financePaletteOf(themedContext);
-          final textTheme = Theme.of(themedContext).textTheme;
           final donutColors = financeDonutSeries(themedContext);
           return Scaffold(
             backgroundColor: Colors.transparent,
+            bottomNavigationBar: CompassStickyFooter(
+              maxWidth: compassSubpageMaxWidth,
+              child: CompassPrimaryButton(
+                label: _saving
+                    ? '正在应用...'
+                    : hasChange
+                        ? '应用主题'
+                        : '当前已应用',
+                onPressed: hasChange && !_saving ? _applyTheme : null,
+              ),
+            ),
             body: CompassBackground(
               child: SafeArea(
+                bottom: false,
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
+                    constraints:
+                        const BoxConstraints(maxWidth: compassSubpageMaxWidth),
                     child: ListView(
-                      padding: compassScrollPadding(
-                        themedContext,
-                        const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       children: [
-                        Row(
-                          children: [
-                            const CompassBackButton(),
-                            const Spacer(),
-                            Text('外观与主题', style: textTheme.titleLarge),
-                            const Spacer(),
-                            const SizedBox(width: 24),
-                          ],
+                        const CompassPageHeader(
+                          leading: CompassBackButton(),
+                          title: '外观与主题',
+                          centered: true,
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         _AppearanceLivePreview(
                           style: _previewStyle,
                           palette: palette,
                           donutColors: donutColors,
                           baseCurrency: widget.baseCurrency,
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
                         CompassHelpHeading(
                           title: const CompassSectionLabel('选择主题'),
                           label: '主题预览',
@@ -1316,15 +1385,6 @@ class _AppearancePageState extends State<AppearancePage> {
                           ),
                           const SizedBox(height: 10),
                         ],
-                        const SizedBox(height: 12),
-                        CompassPrimaryButton(
-                          label: _saving
-                              ? '正在应用...'
-                              : hasChange
-                                  ? '应用主题'
-                                  : '当前已应用',
-                          onPressed: hasChange && !_saving ? _applyTheme : null,
-                        ),
                       ],
                     ),
                   ),

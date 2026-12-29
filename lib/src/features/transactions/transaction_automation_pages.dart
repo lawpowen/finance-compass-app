@@ -13,6 +13,7 @@ import '../../core/theme/finance_colors.dart';
 import '../../core/theme/finance_theme.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/anchored_month.dart';
+import '../shared/category_icons.dart';
 import '../shared/compass_ui.dart';
 import 'transaction_composer_page.dart';
 import 'transaction_form_dialog.dart';
@@ -123,45 +124,49 @@ class QuickTemplateManagerPage extends ConsumerWidget {
             subtitle: '点右下角加号，填写一笔交易内容并保存为模板。',
           ),
         if (rows.isNotEmpty)
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: rows.length,
-            onReorderItem: (oldIndex, newIndex) {
-              unawaited(_reorder(ref, rows, oldIndex, newIndex));
-            },
-            itemBuilder: (context, index) {
-              final row = rows[index];
-              return Column(
-                key: ValueKey(row.template!.id),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (index == 5) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      '其他模板',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  _TemplateRow(
-                    index: index < 5 ? index + 1 : null,
-                    dragIndex: index,
-                    row: row,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TemplateEditorPage(
-                          repository: current,
-                          row: row,
+          CompassCard(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+            child: ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: rows.length,
+              onReorderItem: (oldIndex, newIndex) {
+                unawaited(_reorder(ref, rows, oldIndex, newIndex));
+              },
+              itemBuilder: (context, index) {
+                final row = rows[index];
+                return Column(
+                  key: ValueKey(row.template!.id),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (index == 5) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        '其他模板',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    _TemplateRow(
+                      index: index < 5 ? index + 1 : null,
+                      dragIndex: index,
+                      row: row,
+                      showDivider: index + 1 < rows.length,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => TemplateEditorPage(
+                            repository: current,
+                            row: row,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         const SizedBox(height: 50),
         Align(
@@ -1280,23 +1285,23 @@ class _AutomationShell extends StatelessWidget {
         backgroundColor: Colors.transparent,
         body: CompassBackground(
           child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Row(
+            child: Center(
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: compassSubpageMaxWidth),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                   children: [
-                    const CompassBackButton(),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(title,
-                          style: Theme.of(context).textTheme.titleLarge),
+                    CompassPageHeader(
+                      leading: const CompassBackButton(),
+                      title: title,
+                      actions: [trailing],
                     ),
-                    trailing,
+                    const SizedBox(height: 18),
+                    ...children,
                   ],
                 ),
-                const SizedBox(height: 22),
-                ...children,
-              ],
+              ),
             ),
           ),
         ),
@@ -1354,70 +1359,110 @@ class _TemplateRow extends StatelessWidget {
     required this.onTap,
     this.index,
     this.dragIndex,
+    this.showDivider = true,
   });
   final TemplatePresentation row;
   final VoidCallback onTap;
   final int? index;
   final int? dragIndex;
+  final bool showDivider;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            border: Border(
-                bottom: BorderSide(color: financePaletteOf(context).border)),
-          ),
-          child: Row(
-            children: [
-              if (index != null) ...[
-                CircleAvatar(
-                  radius: 11,
-                  backgroundColor: financePaletteOf(context).seed,
-                  child: Text('$index', style: const TextStyle(fontSize: 10)),
-                ),
-                const SizedBox(width: 12),
-              ],
-              CompassIconBadge(icon: row.icon, color: row.color, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(row.name,
-                        style: Theme.of(context).textTheme.titleMedium),
-                    Text('${row.account} · ${row.category}',
-                        style: Theme.of(context).textTheme.bodySmall),
-                  ],
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 92),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    row.formattedAmount,
-                    style: TextStyle(color: row.color),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              if (dragIndex case final index?)
-                ReorderableDragStartListener(
-                  index: index,
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(Icons.drag_handle_rounded),
-                  ),
-                )
-              else
-                const Icon(Icons.drag_handle_rounded),
-              const Icon(Icons.chevron_right_rounded),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final semanticColor = row.showPositiveSign
+        ? palette.income
+        : (row.draft?.type == TransactionType.transfer
+            ? palette.seed
+            : palette.expense);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: showDivider
+              ? Border(bottom: BorderSide(color: palette.border))
+              : null,
         ),
-      );
+        child: Row(
+          children: [
+            if (index != null) ...[
+              CircleAvatar(
+                radius: 11,
+                backgroundColor: palette.seed,
+                child: Text(
+                  '$index',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: financeForegroundOn(palette.seed),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            CompassIconBadge(icon: row.icon, color: semanticColor, size: 38),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    row.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    '${row.account} · ${row.category}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 92),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  row.formattedAmount,
+                  style: TextStyle(
+                    color: semanticColor,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (dragIndex case final index?)
+              ReorderableDragStartListener(
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.drag_handle_rounded,
+                    color: palette.textMuted,
+                    size: 20,
+                  ),
+                ),
+              )
+            else
+              Icon(
+                Icons.drag_handle_rounded,
+                color: palette.textMuted,
+                size: 20,
+              ),
+            Icon(Icons.chevron_right_rounded, color: palette.textMuted),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _RecurringRow extends StatelessWidget {
@@ -1558,7 +1603,7 @@ TemplatePresentation _templateFromDraft(
         ? Icons.badge_outlined
         : transfer
             ? Icons.swap_horiz_rounded
-            : Icons.shopping_bag_outlined,
+            : categoryIcon(repository.categoryHierarchy.byId[draft.categoryId]),
     color: income ? FinanceColors.compassTeal : FinanceColors.compassOrange,
     showPositiveSign: income,
     template: model,
@@ -1702,26 +1747,12 @@ class _AutomationEmptyState extends StatelessWidget {
   final String subtitle;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.symmetric(vertical: 18),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: financePaletteOf(context).surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: financePaletteOf(context).border),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 42, color: financePaletteOf(context).seed),
-            const SizedBox(height: 10),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: CompassEmptyState(
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
         ),
       );
 }

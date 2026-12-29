@@ -194,446 +194,559 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
     final isCreditCard = accountType == AccountType.creditCard;
     final isLoan = accountType == AccountType.loan;
+    final headerTitle = isCreditCard && isEdit
+        ? '信用卡账户设置'
+        : isEdit
+            ? '编辑账户'
+            : '新增账户';
     return Dialog.fullscreen(
       backgroundColor: Colors.transparent,
-      child: CompassBackground(
-        child: SafeArea(
-          child: Form(
-            key: formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Row(
-                  children: [
-                    CompassBackButton(
-                      onPressed: () => Navigator.of(context).pop(),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        bottomNavigationBar: CompassStickyFooter(
+          maxWidth: compassSubpageMaxWidth,
+          child: Row(
+            children: [
+              if (isEdit && widget.onSetActive != null) ...[
+                OutlinedButton(
+                  key: const Key('toggle-account-active'),
+                  onPressed: _savingStatus ? null : _setActive,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: palette.expense,
+                    side: BorderSide(
+                      color: palette.expense.withValues(alpha: .55),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        isCreditCard && isEdit
-                            ? '信用卡账户设置'
-                            : isEdit
-                                ? '编辑账户'
-                                : '新增账户',
-                        style: Theme.of(context).textTheme.titleLarge,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        palette.glassHighlightColor != null ? 999 : 12,
                       ),
                     ),
-                    const SizedBox(width: 24),
-                  ],
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  child: Text(
+                    widget.initialAccount!.isActive ? '停用账户' : '重新启用账户',
+                  ),
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    const CompassIconBadge(
-                      icon: Icons.credit_card_rounded,
-                      size: 64,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: CompassPrimaryButton(
+                  label: '保存更改',
+                  height: 48,
+                  onPressed: _savingStatus ? null : _submit,
+                ),
+              ),
+            ],
+          ),
+        ),
+        body: CompassBackground(
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: compassSubpageMaxWidth),
+                child: Form(
+                  key: formKey,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            nameController.text.isEmpty
-                                ? '新账户'
-                                : nameController.text,
-                            style: Theme.of(context).textTheme.titleLarge,
+                        CompassPageHeader(
+                          leading: CompassBackButton(
+                            onPressed: () => Navigator.of(context).pop(),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            currency,
-                            style: Theme.of(context).textTheme.bodySmall,
+                          title: headerTitle,
+                          centered: true,
+                        ),
+                        const SizedBox(height: 16),
+                        CompassCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              CompassIconBadge(
+                                icon: isCreditCard
+                                    ? Icons.credit_card_rounded
+                                    : isLoan
+                                        ? Icons.request_quote_rounded
+                                        : Icons.account_balance_wallet_rounded,
+                                size: 54,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      nameController.text.isEmpty
+                                          ? '新账户'
+                                          : nameController.text,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        CompassStatusBadge(
+                                          label: currency,
+                                          color: palette.seed,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        CompassStatusBadge(
+                                          label: widget.initialAccount?.isActive ==
+                                                  false
+                                              ? '已停用'
+                                              : '启用中',
+                                          color: widget.initialAccount?.isActive ==
+                                                  false
+                                              ? palette.textMuted
+                                              : palette.income,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '启用中',
-                            style: TextStyle(
-                                color: financePaletteOf(context).seed),
+                        ),
+                        const SizedBox(height: 14),
+                        CompassCard(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const CompassSectionLabel('基本资料'),
+                              _AccountEditorRow(
+                                icon: Icons.person_outline_rounded,
+                                label: '账户名称',
+                                child: _InlineTextEditor(
+                                  controller: nameController,
+                                  validator: _required,
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                              ),
+                              _AccountEditorRow(
+                                icon: Icons.account_balance_outlined,
+                                label: isCreditCard ? '发卡机构' : '机构',
+                                child: _InlineTextEditor(
+                                  controller: institutionController,
+                                  hintText: '未设置',
+                                ),
+                              ),
+                              _AccountEditorRow(
+                                icon: Icons.monetization_on_outlined,
+                                label: '币种',
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: currency,
+                                    alignment: Alignment.centerRight,
+                                    items: {...supportedCurrencies, currency}
+                                        .map(
+                                          (item) => DropdownMenuItem(
+                                            value: item,
+                                            child: Text(item),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: widget.hasEconomicHistory
+                                        ? null
+                                        : (value) {
+                                            if (value != null) {
+                                              setState(() => currency = value);
+                                            }
+                                          },
+                                  ),
+                                ),
+                              ),
+                              if (widget.hasEconomicHistory)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    '账户已有流水或快照，币种、类型和报表分组已锁定。余额由账本计算。',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                              if (!isCreditCard ||
+                                  widget.initialAccount?.accountType !=
+                                      AccountType.creditCard) ...[
+                                _AccountEditorRow(
+                                  icon: Icons.category_outlined,
+                                  label: '账户类型',
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<AccountType>(
+                                      value: accountType,
+                                      alignment: Alignment.centerRight,
+                                      items: AccountType.values
+                                          .map(
+                                            (type) => DropdownMenuItem(
+                                              value: type,
+                                              child: Text(
+                                                  _accountTypeLabel(type)),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: widget.hasEconomicHistory
+                                          ? null
+                                          : (value) => setState(() {
+                                                if (value == null) return;
+                                                accountType = value;
+                                                reportGroup =
+                                                    allowedReportGroups(value)
+                                                        .first;
+                                              }),
+                                    ),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.pie_chart_outline_rounded,
+                                  label: '报表分组',
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<ReportGroup>(
+                                      value: reportGroup,
+                                      alignment: Alignment.centerRight,
+                                      items: allowedReportGroups(accountType)
+                                          .map(
+                                            (group) => DropdownMenuItem(
+                                              value: group,
+                                              child: Text(_groupLabel(group)),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: widget.hasEconomicHistory ||
+                                              allowedReportGroups(accountType)
+                                                      .length ==
+                                                  1
+                                          ? null
+                                          : (value) {
+                                              if (value != null) {
+                                                setState(
+                                                    () => reportGroup = value);
+                                              }
+                                            },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        if (isCreditCard) ...[
+                          CompassCard(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const CompassHelpHeading(
+                                  title: CompassSectionLabel('额度与余额'),
+                                  label: '信用卡余额',
+                                  message: '欠款填负数，溢缴款填正数',
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.credit_card_rounded,
+                                  label: '信用额度',
+                                  child: _InlineTextEditor(
+                                    controller: creditLimitController,
+                                    isAmount: true,
+                                    prefixText: '$currency ',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _positiveNumberRequired,
+                                  ),
+                                ),
+                                // Stored signed as-is: negative is debt, positive is an
+                                // overpayment. Existing balances are never flipped.
+                                _AccountEditorRow(
+                                  icon: Icons.account_balance_wallet_outlined,
+                                  label: '信用卡余额',
+                                  child: _InlineTextEditor(
+                                    fieldKey:
+                                        const Key('credit-card-balance-field'),
+                                    controller: currentBalanceController,
+                                    isAmount: true,
+                                    readOnly: widget.hasEconomicHistory,
+                                    prefixText: '$currency ',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                      signed: true,
+                                    ),
+                                    validator: _finiteNumberRequired,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                const CompassSectionLabel('账单周期'),
+                                _AccountEditorRow(
+                                  icon: Icons.calendar_month_outlined,
+                                  label: '结算日',
+                                  child: _InlineTextEditor(
+                                    controller: statementDayController,
+                                    prefixText: '每月 ',
+                                    suffixText: ' 日',
+                                    keyboardType: TextInputType.number,
+                                    validator: _dayRequired,
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.calendar_month_outlined,
+                                  label: '还款日',
+                                  child: _InlineTextEditor(
+                                    controller: paymentDueDayController,
+                                    prefixText: '每月 ',
+                                    suffixText: ' 日',
+                                    keyboardType: TextInputType.number,
+                                    validator: _dayRequired,
+                                  ),
+                                ),
+                                if (isEdit &&
+                                    widget.onSetExcludeFromCashFunding !=
+                                        null) ...[
+                                  const SizedBox(height: 8),
+                                  SwitchListTile.adaptive(
+                                    key: const Key(
+                                      'credit-card-exclude-cash-funding-switch',
+                                    ),
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('通常由其他信用卡支付'),
+                                    subtitle: const Text(
+                                      '开启后不直接计入「需准备现金」和现金预测，待用信用卡付清后随该卡账单统计',
+                                    ),
+                                    value: excludeFromCashFunding,
+                                    onChanged: _savingStatus
+                                        ? null
+                                        : (value) => setState(() =>
+                                            excludeFromCashFunding = value),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ] else if (isLoan) ...[
+                          _LoanPaymentPreview(
+                            schedule: _previewLoanSchedule(),
+                            currency: currency,
+                          ),
+                          const SizedBox(height: 14),
+                          CompassCard(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const CompassHelpHeading(
+                                  title: CompassSectionLabel('贷款条件'),
+                                  label: '贷款条件',
+                                  message:
+                                      '设置金额、利率和年限后，系统会生成还款计划。开始记账余额填开始记账日的剩余贷款，首期从下月计算。',
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.request_quote_outlined,
+                                  label: '贷款金额',
+                                  child: _InlineTextEditor(
+                                    controller: loanPrincipalController,
+                                    isAmount: true,
+                                    prefixText: '$currency ',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _positiveNumberRequired,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.percent_rounded,
+                                  label: '年利率',
+                                  child: _InlineTextEditor(
+                                    controller: loanInterestRateController,
+                                    suffixText: ' %',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _nonNegativeNumberRequired,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.timelapse_rounded,
+                                  label: '贷款年限',
+                                  child: _InlineTextEditor(
+                                    controller: loanTermYearsController,
+                                    suffixText: ' 年',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _loanTermRequired,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.calendar_today_outlined,
+                                  label: '合同开始日',
+                                  child: TextButton(
+                                    key: const Key('loan-contract-date'),
+                                    onPressed: _pickLoanStartDate,
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(_dateLabel(loanStartDate)),
+                                    ),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.play_circle_outline_rounded,
+                                  label: '开始记账日期',
+                                  child: TextButton(
+                                    key: const Key('loan-tracking-date'),
+                                    onPressed: _pickLoanTrackingStartDate,
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                          _dateLabel(loanTrackingStartDate)),
+                                    ),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.event_repeat_rounded,
+                                  label: '每月还款日',
+                                  child: _InlineTextEditor(
+                                    controller: loanPaymentDayController,
+                                    prefixText: '每月 ',
+                                    suffixText: ' 日',
+                                    keyboardType: TextInputType.number,
+                                    validator: _dayRequired,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.calculate_outlined,
+                                  label: '还款方式',
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<LoanRepaymentMethod>(
+                                      value: loanRepaymentMethod,
+                                      isExpanded: true,
+                                      alignment: Alignment.centerRight,
+                                      items: LoanRepaymentMethod.values
+                                          .map(
+                                            (method) => DropdownMenuItem(
+                                              value: method,
+                                              child: Text(
+                                                  _loanMethodLabel(method)),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          setState(
+                                              () => loanRepaymentMethod = value);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
+                                if (loanRepaymentMethod !=
+                                    LoanRepaymentMethod.equalPrincipal)
+                                  _AccountEditorRow(
+                                    icon: Icons.account_balance_outlined,
+                                    label: '银行核定月供',
+                                    child: _InlineTextEditor(
+                                      controller: loanQuotedPaymentController,
+                                      isAmount: true,
+                                      prefixText: '$currency ',
+                                      hintText: '可选',
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                      validator: _optionalPositiveNumber,
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+                                _AccountEditorRow(
+                                  icon: Icons.playlist_add_check_circle_outlined,
+                                  label: '开始记账余额',
+                                  child: _InlineTextEditor(
+                                    fieldKey: const Key('loan-opening-balance'),
+                                    controller: loanOpeningBalanceController,
+                                    isAmount: true,
+                                    prefixText: '$currency ',
+                                    hintText: '默认贷款金额',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _optionalPositiveNumber,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          CompassCard(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const CompassSectionLabel('余额'),
+                                _AccountEditorRow(
+                                  icon: Icons.savings_outlined,
+                                  label: '初始余额',
+                                  child: _InlineTextEditor(
+                                    fieldKey:
+                                        const Key('account-opening-balance'),
+                                    controller: initialBalanceController,
+                                    isAmount: true,
+                                    readOnly: widget.hasEconomicHistory,
+                                    prefixText: '$currency ',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _numberRequired,
+                                  ),
+                                ),
+                                _AccountEditorRow(
+                                  icon: Icons.account_balance_wallet_outlined,
+                                  label: '当前余额',
+                                  child: _InlineTextEditor(
+                                    fieldKey:
+                                        const Key('account-current-balance'),
+                                    controller: _useOpeningBalance
+                                        ? initialBalanceController
+                                        : currentBalanceController,
+                                    isAmount: true,
+                                    readOnly: _useOpeningBalance ||
+                                        widget.hasEconomicHistory,
+                                    prefixText: '$currency ',
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    validator: _numberRequired,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
+                        ],
                       ),
-                    ),
-                    const CompassIconBadge(
-                      icon: Icons.edit_outlined,
-                      outlined: true,
-                      size: 32,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                compassHairline,
-                const SizedBox(height: 16),
-                const CompassSectionLabel('基本资料'),
-                _AccountEditorRow(
-                  icon: Icons.person_outline_rounded,
-                  label: '账户名称',
-                  child: _InlineTextEditor(
-                    controller: nameController,
-                    validator: _required,
+                    ],
                   ),
                 ),
-                _AccountEditorRow(
-                  icon: Icons.account_balance_outlined,
-                  label: isCreditCard ? '发卡机构' : '机构',
-                  child: _InlineTextEditor(
-                    controller: institutionController,
-                    hintText: '未设置',
-                  ),
-                ),
-                _AccountEditorRow(
-                  icon: Icons.monetization_on_outlined,
-                  label: '币种',
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: currency,
-                      alignment: Alignment.centerRight,
-                      items: {...supportedCurrencies, currency}
-                          .map(
-                            (item) => DropdownMenuItem(
-                              value: item,
-                              child: Text(item),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: widget.hasEconomicHistory
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() => currency = value);
-                              }
-                            },
-                    ),
-                  ),
-                ),
-                if (widget.hasEconomicHistory)
-                  const Text('账户已有流水或快照，币种、类型和报表分组已锁定。余额由账本计算。'),
-                if (!isCreditCard ||
-                    widget.initialAccount?.accountType !=
-                        AccountType.creditCard) ...[
-                  _AccountEditorRow(
-                    icon: Icons.category_outlined,
-                    label: '账户类型',
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<AccountType>(
-                        value: accountType,
-                        alignment: Alignment.centerRight,
-                        items: AccountType.values
-                            .map(
-                              (type) => DropdownMenuItem(
-                                value: type,
-                                child: Text(_accountTypeLabel(type)),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: widget.hasEconomicHistory
-                            ? null
-                            : (value) => setState(() {
-                                  if (value == null) return;
-                                  accountType = value;
-                                  reportGroup =
-                                      allowedReportGroups(value).first;
-                                }),
-                      ),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.pie_chart_outline_rounded,
-                    label: '报表分组',
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<ReportGroup>(
-                        value: reportGroup,
-                        alignment: Alignment.centerRight,
-                        items: allowedReportGroups(accountType)
-                            .map(
-                              (group) => DropdownMenuItem(
-                                value: group,
-                                child: Text(_groupLabel(group)),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: widget.hasEconomicHistory ||
-                                allowedReportGroups(accountType).length == 1
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  setState(() => reportGroup = value);
-                                }
-                              },
-                      ),
-                    ),
-                  ),
-                ],
-                if (isCreditCard) ...[
-                  const SizedBox(height: 16),
-                  const CompassHelpHeading(
-                    title: CompassSectionLabel('额度与余额'),
-                    label: '信用卡余额',
-                    message: '欠款填负数，溢缴款填正数',
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.credit_card_rounded,
-                    label: '信用额度',
-                    child: _InlineTextEditor(
-                      controller: creditLimitController,
-                      isAmount: true,
-                      prefixText: '$currency ',
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: _positiveNumberRequired,
-                    ),
-                  ),
-                  // Stored signed as-is: negative is debt, positive is an
-                  // overpayment. Existing balances are never flipped.
-                  _AccountEditorRow(
-                    icon: Icons.account_balance_wallet_outlined,
-                    label: '信用卡余额',
-                    child: _InlineTextEditor(
-                      fieldKey: const Key('credit-card-balance-field'),
-                      controller: currentBalanceController,
-                      isAmount: true,
-                      readOnly: widget.hasEconomicHistory,
-                      prefixText: '$currency ',
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      validator: _finiteNumberRequired,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const CompassSectionLabel('账单周期'),
-                  _AccountEditorRow(
-                    icon: Icons.calendar_month_outlined,
-                    label: '结算日',
-                    child: _InlineTextEditor(
-                      controller: statementDayController,
-                      prefixText: '每月 ',
-                      suffixText: ' 日',
-                      keyboardType: TextInputType.number,
-                      validator: _dayRequired,
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.calendar_month_outlined,
-                    label: '还款日',
-                    child: _InlineTextEditor(
-                      controller: paymentDueDayController,
-                      prefixText: '每月 ',
-                      suffixText: ' 日',
-                      keyboardType: TextInputType.number,
-                      validator: _dayRequired,
-                    ),
-                  ),
-                  if (isEdit && widget.onSetExcludeFromCashFunding != null) ...[
-                    const SizedBox(height: 8),
-                    SwitchListTile.adaptive(
-                      key: const Key('credit-card-exclude-cash-funding-switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('通常由其他信用卡支付'),
-                      subtitle: const Text(
-                        '开启后不直接计入「需准备现金」和现金预测，待用信用卡付清后随该卡账单统计',
-                      ),
-                      value: excludeFromCashFunding,
-                      onChanged: _savingStatus
-                          ? null
-                          : (value) =>
-                              setState(() => excludeFromCashFunding = value),
-                    ),
-                  ],
-                ] else if (isLoan) ...[
-                  const SizedBox(height: 16),
-                  const CompassHelpHeading(
-                    title: CompassSectionLabel('贷款条件'),
-                    label: '贷款条件',
-                    message: '设置金额、利率和年限后，系统会生成还款计划。开始记账余额填开始记账日的剩余贷款，首期从下月计算。',
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.request_quote_outlined,
-                    label: '贷款金额',
-                    child: _InlineTextEditor(
-                      controller: loanPrincipalController,
-                      isAmount: true,
-                      prefixText: '$currency ',
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: _positiveNumberRequired,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.percent_rounded,
-                    label: '年利率',
-                    child: _InlineTextEditor(
-                      controller: loanInterestRateController,
-                      suffixText: ' %',
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: _nonNegativeNumberRequired,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.timelapse_rounded,
-                    label: '贷款年限',
-                    child: _InlineTextEditor(
-                      controller: loanTermYearsController,
-                      suffixText: ' 年',
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: _loanTermRequired,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.calendar_today_outlined,
-                    label: '合同开始日',
-                    child: TextButton(
-                      key: const Key('loan-contract-date'),
-                      onPressed: _pickLoanStartDate,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(_dateLabel(loanStartDate)),
-                      ),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.play_circle_outline_rounded,
-                    label: '开始记账日期',
-                    child: TextButton(
-                      key: const Key('loan-tracking-date'),
-                      onPressed: _pickLoanTrackingStartDate,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(_dateLabel(loanTrackingStartDate)),
-                      ),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.event_repeat_rounded,
-                    label: '每月还款日',
-                    child: _InlineTextEditor(
-                      controller: loanPaymentDayController,
-                      prefixText: '每月 ',
-                      suffixText: ' 日',
-                      keyboardType: TextInputType.number,
-                      validator: _dayRequired,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.calculate_outlined,
-                    label: '还款方式',
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<LoanRepaymentMethod>(
-                        value: loanRepaymentMethod,
-                        isExpanded: true,
-                        alignment: Alignment.centerRight,
-                        items: LoanRepaymentMethod.values
-                            .map(
-                              (method) => DropdownMenuItem(
-                                value: method,
-                                child: Text(_loanMethodLabel(method)),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => loanRepaymentMethod = value);
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  if (loanRepaymentMethod != LoanRepaymentMethod.equalPrincipal)
-                    _AccountEditorRow(
-                      icon: Icons.account_balance_outlined,
-                      label: '银行核定月供',
-                      child: _InlineTextEditor(
-                        controller: loanQuotedPaymentController,
-                        isAmount: true,
-                        prefixText: '$currency ',
-                        hintText: '可选',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        validator: _optionalPositiveNumber,
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  _AccountEditorRow(
-                    icon: Icons.playlist_add_check_circle_outlined,
-                    label: '开始记账余额',
-                    child: _InlineTextEditor(
-                      fieldKey: const Key('loan-opening-balance'),
-                      controller: loanOpeningBalanceController,
-                      isAmount: true,
-                      prefixText: '$currency ',
-                      hintText: '默认贷款金额',
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      validator: _optionalPositiveNumber,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _LoanPaymentPreview(
-                    schedule: _previewLoanSchedule(),
-                    currency: currency,
-                  ),
-                ] else ...[
-                  const SizedBox(height: 16),
-                  const CompassSectionLabel('余额'),
-                  _AccountEditorRow(
-                    icon: Icons.savings_outlined,
-                    label: '初始余额',
-                    child: _InlineTextEditor(
-                      fieldKey: const Key('account-opening-balance'),
-                      controller: initialBalanceController,
-                      isAmount: true,
-                      readOnly: widget.hasEconomicHistory,
-                      prefixText: '$currency ',
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: _numberRequired,
-                    ),
-                  ),
-                  _AccountEditorRow(
-                    icon: Icons.account_balance_wallet_outlined,
-                    label: '当前余额',
-                    child: _InlineTextEditor(
-                      fieldKey: const Key('account-current-balance'),
-                      controller: _useOpeningBalance
-                          ? initialBalanceController
-                          : currentBalanceController,
-                      isAmount: true,
-                      readOnly: _useOpeningBalance || widget.hasEconomicHistory,
-                      prefixText: '$currency ',
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: _numberRequired,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                CompassPrimaryButton(
-                    label: '保存更改', onPressed: _savingStatus ? null : _submit),
-                if (isEdit && widget.onSetActive != null) ...[
-                  const SizedBox(height: 8),
-                  TextButton(
-                    key: const Key('toggle-account-active'),
-                    onPressed: _savingStatus ? null : _setActive,
-                    child: Text(
-                      widget.initialAccount!.isActive ? '停用账户' : '重新启用账户',
-                      style:
-                          TextStyle(color: financePaletteOf(context).expense),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1052,6 +1165,8 @@ class _InlineTextEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final decoration = InputDecoration(
+      filled: false,
+      fillColor: Colors.transparent,
       hintText: hintText,
       prefixText: prefixText,
       suffixText: suffixText,

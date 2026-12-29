@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
-
-import '../shared/category_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/finance_repository.dart';
 import '../../core/models/category.dart';
 import '../../core/providers/mutations/category_mutations.dart';
 import '../../core/providers/repository_provider.dart';
-import '../../core/theme/finance_colors.dart';
 import '../../core/theme/finance_theme.dart';
+import '../shared/category_icons.dart';
 import '../shared/compass_ui.dart';
 import 'category_form_dialog.dart';
 
@@ -34,6 +32,7 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
     final repository =
         ref.watch(financeRepositoryProvider).valueOrNull ?? widget.repository;
     final real = repository.sortedCategories();
@@ -54,154 +53,217 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
     final transfer =
         categories.where((item) => item.type == CategoryType.transfer).toList();
 
+    final hasNoResults = categories.isEmpty;
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: CompassBackground(
         child: SafeArea(
-          child: Stack(
-            children: [
-              ListView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 94),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: compassSubpageMaxWidth),
+              child: Stack(
                 children: [
-                  Row(
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                     children: [
-                      const CompassBackButton(),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          '类别管理',
-                          style: Theme.of(context).textTheme.headlineSmall,
+                      CompassPageHeader(
+                        leading: const CompassBackButton(),
+                        title: '类别管理',
+                        subtitle: '共 ${real.length} 个类别 · 支持子类别层级与 28 款图标',
+                      ),
+                      const SizedBox(height: 14),
+                      _TypeTabBar(
+                        selected: selectedType,
+                        counts: {
+                          null: real.length,
+                          CategoryType.expense: real
+                              .where((item) => item.type == CategoryType.expense)
+                              .length,
+                          CategoryType.income: real
+                              .where((item) => item.type == CategoryType.income)
+                              .length,
+                          CategoryType.investment: real
+                              .where(
+                                  (item) => item.type == CategoryType.investment)
+                              .length,
+                          CategoryType.transfer: real
+                              .where(
+                                  (item) => item.type == CategoryType.transfer)
+                              .length,
+                        },
+                        onChanged: (value) =>
+                            setState(() => selectedType = value),
+                      ),
+                      const SizedBox(height: 12),
+                      CompassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        child: TextField(
+                          controller: searchController,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            filled: false,
+                            fillColor: Colors.transparent,
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              color: palette.textMuted,
+                              size: 20,
+                            ),
+                            suffixIcon: searchController.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: '清空搜索',
+                                    icon: const Icon(Icons.close_rounded,
+                                        size: 18),
+                                    onPressed: () {
+                                      searchController.clear();
+                                      setState(() {});
+                                    },
+                                  ),
+                            hintText: '搜索类别',
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
                         ),
                       ),
-                      const Icon(Icons.search_rounded, size: 28),
+                      const SizedBox(height: 16),
+                      if (hasNoResults)
+                        CompassEmptyState(
+                          icon: Icons.category_outlined,
+                          title: query.isEmpty ? '当前分组暂无类别' : '未找到匹配的类别',
+                          subtitle: query.isEmpty
+                              ? '点右下角加号新建类别，便于更精细地统计收支与预算。'
+                              : '换个关键词试试，或清空搜索条件查看全部类别。',
+                          action: query.isEmpty
+                              ? CompassPrimaryButton(
+                                  label: '新建类别',
+                                  icon: Icons.add_rounded,
+                                  height: 44,
+                                  onPressed: () => _showCategoryDialog(context),
+                                )
+                              : CompassPrimaryButton(
+                                  label: '清空搜索',
+                                  outlined: true,
+                                  height: 44,
+                                  onPressed: () {
+                                    searchController.clear();
+                                    setState(() {});
+                                  },
+                                ),
+                        )
+                      else ...[
+                        if (selectedType == null ||
+                            selectedType == CategoryType.expense)
+                          _CategorySection(
+                            title: '支出',
+                            count: expense.length,
+                            color: palette.expense,
+                            rows: expense
+                                .map(
+                                  (item) => _CategoryPresentation.fromCategory(
+                                    item,
+                                    repository,
+                                    fallbackColor: palette.expense,
+                                  ),
+                                )
+                                .toList(),
+                            onEdit: (row) {
+                              if (row.source != null) {
+                                _showCategoryDialog(context, row.source!);
+                              }
+                            },
+                          ),
+                        if (selectedType == null ||
+                            selectedType == CategoryType.income)
+                          _CategorySection(
+                            title: '收入',
+                            count: income.length,
+                            color: palette.income,
+                            rows: income
+                                .map(
+                                  (item) => _CategoryPresentation.fromCategory(
+                                    item,
+                                    repository,
+                                    fallbackColor: palette.income,
+                                  ),
+                                )
+                                .toList(),
+                            onEdit: (row) {
+                              if (row.source != null) {
+                                _showCategoryDialog(context, row.source!);
+                              }
+                            },
+                          ),
+                        if (selectedType == null ||
+                            selectedType == CategoryType.investment)
+                          _CategorySection(
+                            title: '投资',
+                            count: investment.length,
+                            color: palette.seed,
+                            rows: investment
+                                .map(
+                                  (item) => _CategoryPresentation.fromCategory(
+                                    item,
+                                    repository,
+                                    fallbackColor: palette.seed,
+                                  ),
+                                )
+                                .toList(),
+                            onEdit: (row) {
+                              if (row.source != null) {
+                                _showCategoryDialog(context, row.source!);
+                              }
+                            },
+                          ),
+                        if (selectedType == null ||
+                            selectedType == CategoryType.transfer)
+                          _CategorySection(
+                            title: '转账',
+                            count: transfer.length,
+                            color: palette.seed,
+                            rows: transfer
+                                .map(
+                                  (item) => _CategoryPresentation.fromCategory(
+                                    item,
+                                    repository,
+                                    fallbackColor: palette.seed,
+                                  ),
+                                )
+                                .toList(),
+                            onEdit: (row) {
+                              if (row.source != null) {
+                                _showCategoryDialog(context, row.source!);
+                              }
+                            },
+                          ),
+                      ],
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '有子类别或关联记录的类别不可删除',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  _TypeTabBar(
-                    selected: selectedType,
-                    counts: {
-                      null: real.length,
-                      CategoryType.expense: real
-                          .where((item) => item.type == CategoryType.expense)
-                          .length,
-                      CategoryType.income: real
-                          .where((item) => item.type == CategoryType.income)
-                          .length,
-                      CategoryType.investment: real
-                          .where((item) => item.type == CategoryType.investment)
-                          .length,
-                      CategoryType.transfer: real
-                          .where((item) => item.type == CategoryType.transfer)
-                          .length,
-                    },
-                    onChanged: (value) => setState(() => selectedType = value),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search_rounded),
-                      hintText: '搜索类别',
+                  Positioned(
+                    right: 18,
+                    bottom: 18,
+                    child: CompassActionBubble(
+                      heroTag: 'category_add',
+                      icon: Icons.add_rounded,
+                      color: palette.resolvedPrimaryAction,
+                      onPressed: () => _showCategoryDialog(context),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  if (selectedType == null ||
-                      selectedType == CategoryType.expense)
-                    _CategorySection(
-                      title: '支出',
-                      count: expense.length,
-                      color: financePaletteOf(context).expense,
-                      rows: expense
-                          .map(
-                            (item) => _CategoryPresentation.fromCategory(
-                              item,
-                              repository,
-                            ),
-                          )
-                          .toList(),
-                      onEdit: (row) {
-                        if (row.source != null) {
-                          _showCategoryDialog(context, row.source!);
-                        }
-                      },
-                    ),
-                  if (selectedType == null ||
-                      selectedType == CategoryType.income)
-                    _CategorySection(
-                      title: '收入',
-                      count: income.length,
-                      color: financePaletteOf(context).seed,
-                      rows: income
-                          .map(
-                            (item) => _CategoryPresentation.fromCategory(
-                              item,
-                              repository,
-                            ),
-                          )
-                          .toList(),
-                      onEdit: (row) {
-                        if (row.source != null) {
-                          _showCategoryDialog(context, row.source!);
-                        }
-                      },
-                    ),
-                  if (selectedType == null ||
-                      selectedType == CategoryType.investment)
-                    _CategorySection(
-                      title: '投资',
-                      count: investment.length,
-                      color: financePaletteOf(context).seed,
-                      rows: investment
-                          .map(
-                            (item) => _CategoryPresentation.fromCategory(
-                              item,
-                              repository,
-                            ),
-                          )
-                          .toList(),
-                      onEdit: (row) {
-                        if (row.source != null) {
-                          _showCategoryDialog(context, row.source!);
-                        }
-                      },
-                    ),
-                  if (selectedType == null ||
-                      selectedType == CategoryType.transfer)
-                    _CategorySection(
-                      title: '转账',
-                      count: transfer.length,
-                      color: financePaletteOf(context).seed,
-                      rows: transfer
-                          .map(
-                            (item) => _CategoryPresentation.fromCategory(
-                              item,
-                              repository,
-                            ),
-                          )
-                          .toList(),
-                      onEdit: (row) {
-                        if (row.source != null) {
-                          _showCategoryDialog(context, row.source!);
-                        }
-                      },
-                    ),
-                  const SizedBox(height: 18),
-                  Text('有子类别或关联记录的类别不可删除',
-                      style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
-              Positioned(
-                right: 18,
-                bottom: 18,
-                child: CompassActionBubble(
-                  heroTag: 'category_add',
-                  icon: Icons.add_rounded,
-                  color: financePaletteOf(context).expense,
-                  onPressed: () => _showCategoryDialog(context),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -253,6 +315,11 @@ class _TypeTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeBg = palette.resolvedPrimaryAction;
+    final activeFg = financeForegroundOn(activeBg);
     const values = <CategoryType?>[
       null,
       CategoryType.expense,
@@ -261,37 +328,62 @@ class _TypeTabBar extends StatelessWidget {
       CategoryType.transfer,
     ];
     const labels = ['全部', '支出', '收入', '投资', '转账'];
-    return Row(
-      children: List.generate(values.length, (index) {
-        final active = selected == values[index];
-        return Expanded(
-          child: InkWell(
-            onTap: () => onChanged(values[index]),
-            child: Container(
-              padding: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    width: 2,
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var index = 0; index < values.length; index++) ...[
+            if (index > 0) const SizedBox(width: 8),
+            () {
+              final active = selected == values[index];
+              final pill = Material(
+                color: active
+                    ? activeBg
+                    : (isLiquidGlass
+                        ? Colors.white.withValues(alpha: isDark ? .10 : .50)
+                        : palette.surfaceAlt.withValues(alpha: .82)),
+                shape: StadiumBorder(
+                  side: BorderSide(
                     color: active
-                        ? financePaletteOf(context).seed
-                        : Colors.transparent,
+                        ? Colors.transparent
+                        : (isLiquidGlass
+                            ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+                            : palette.border),
                   ),
                 ),
-              ),
-              child: Text(
-                '${labels[index]} ${counts[values[index]] ?? 0}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: active
-                      ? financePaletteOf(context).seed
-                      : financePaletteOf(context).textMuted,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => onChanged(values[index]),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    child: Text(
+                      '${labels[index]} ${counts[values[index]] ?? 0}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active ? activeFg : palette.textPrimary,
+                        fontFeatures: compassTabularFigures,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
-        );
-      }),
+              );
+              if (active && isLiquidGlass) {
+                return compassGlassHighlight(
+                  color: palette.glassHighlightColor,
+                  borderRadius: BorderRadius.circular(999),
+                  intensity: .42,
+                  child: pill,
+                );
+              }
+              return pill;
+            }(),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -318,52 +410,69 @@ class _CategorySectionState extends State<_CategorySection> {
   bool collapsed = false;
 
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            button: true,
-            expanded: !collapsed,
-            child: InkWell(
-              key: Key('category-section-${widget.title}'),
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => setState(() => collapsed = !collapsed),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Text(
-                      widget.title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(color: widget.color),
-                    ),
-                    const Spacer(),
-                    Text('${widget.count} 个',
-                        style: TextStyle(color: widget.color)),
-                    Icon(
-                      collapsed
-                          ? Icons.keyboard_arrow_down_rounded
-                          : Icons.keyboard_arrow_up_rounded,
-                    ),
-                  ],
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: CompassCard(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: !collapsed,
+              child: InkWell(
+                key: Key('category-section-${widget.title}'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(() => collapsed = !collapsed),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Text(
+                        widget.title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(
+                              color: widget.color,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const Spacer(),
+                      CompassStatusBadge(
+                        label: '${widget.count} 个',
+                        color: widget.color,
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        collapsed
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.keyboard_arrow_up_rounded,
+                        color: palette.textMuted,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (!collapsed) ...[
-            const SizedBox(height: 8),
-            ...widget.rows.map(
-              (row) => _CategoryRow(
-                row: row,
-                onTap: () => widget.onEdit(row),
-              ),
-            ),
+            if (!collapsed && widget.rows.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              compassHairline,
+              for (var i = 0; i < widget.rows.length; i++) ...[
+                _CategoryRow(
+                  row: widget.rows[i],
+                  onTap: () => widget.onEdit(widget.rows[i]),
+                ),
+                if (i + 1 < widget.rows.length) compassHairline,
+              ],
+            ],
           ],
-          const SizedBox(height: 20),
-        ],
-      );
+        ),
+      ),
+    );
+  }
 }
 
 class _CategoryRow extends StatelessWidget {
@@ -372,36 +481,39 @@ class _CategoryRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: financePaletteOf(context).border),
-            ),
-          ),
-          child: Row(
-            children: [
-              CompassIconBadge(icon: row.icon, color: row.color, size: 38),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(row.name,
-                        style: Theme.of(context).textTheme.titleMedium),
-                    if (row.subtitle.isNotEmpty)
-                      Text(row.subtitle,
-                          style: Theme.of(context).textTheme.bodySmall),
-                  ],
-                ),
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
+        child: Row(
+          children: [
+            CompassIconBadge(icon: row.icon, color: row.color, size: 38),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    row.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  if (row.subtitle.isNotEmpty)
+                    Text(
+                      row.subtitle,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
               ),
-              const Icon(Icons.chevron_right_rounded),
-            ],
-          ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: palette.textMuted),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _CategoryPresentation {
@@ -420,8 +532,9 @@ class _CategoryPresentation {
 
   factory _CategoryPresentation.fromCategory(
     Category category,
-    FinanceRepository repository,
-  ) {
+    FinanceRepository repository, {
+    required Color fallbackColor,
+  }) {
     final count = repository.transactions
         .where((item) => item.categoryId == category.id)
         .length;
@@ -429,7 +542,9 @@ class _CategoryPresentation {
       name: category.name,
       subtitle: '$count 笔交易',
       icon: categoryIcon(category),
-      color: Color(category.colorValue ?? FinanceColors.compassTeal.toARGB32()),
+      color: category.colorValue != null
+          ? Color(category.colorValue!)
+          : fallbackColor,
       source: category,
     );
   }

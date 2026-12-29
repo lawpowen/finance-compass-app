@@ -919,15 +919,19 @@ class CompassSettingsRow extends StatelessWidget {
               ],
             ),
           ),
-          if (value != null)
-            Flexible(
+          if (value != null) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 116),
               child: Text(
                 value!,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.right,
                 style: TextStyle(color: muted, fontSize: 13),
               ),
             ),
+          ],
           if (trailing != null) trailing!,
           if (onTap != null) ...[
             const SizedBox(width: 5),
