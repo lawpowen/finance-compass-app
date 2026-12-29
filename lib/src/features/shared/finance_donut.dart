@@ -9,6 +9,7 @@ import 'compass_ui.dart'
     show
         CompassHelpHeading,
         compassCardRadius,
+        compassGlassCardRadius,
         compassGlassHighlight,
         compassIsCpuSoftwareWeb,
         compassUsesCardBackdropBlur;
@@ -113,18 +114,35 @@ class FinanceDonutPanel extends StatelessWidget {
           (fraction: amounts[index] / total, color: slices[index].color),
     ];
 
-    final cardRadius = BorderRadius.circular(compassCardRadius);
     final cpuSoftware = compassIsCpuSoftwareWeb;
     final isLiquidGlass = palette.glassHighlightColor != null;
+    final cardRadius = BorderRadius.circular(
+      isLiquidGlass ? compassGlassCardRadius : compassCardRadius,
+    );
     final usesBackdropBlur =
         compassUsesCardBackdropBlur(context, palette.cardBlurSigma);
     final panelShadows = [
-      if (palette.cardShadowColor case final shadow?)
-        BoxShadow(
-          color: shadow,
-          blurRadius: cpuSoftware ? 0 : (isLiquidGlass ? 18 : 10),
-          offset: Offset(0, cpuSoftware ? 1 : (isLiquidGlass ? 8 : 2)),
-        ),
+      if (palette.cardShadowColor case final shadow?) ...[
+        if (isLiquidGlass && !cpuSoftware) ...[
+          BoxShadow(
+            color: shadow.withValues(alpha: shadow.a * .42),
+            blurRadius: 6,
+            blurStyle: BlurStyle.outer,
+            offset: const Offset(0, 1.5),
+          ),
+          BoxShadow(
+            color: shadow.withValues(alpha: shadow.a * .85),
+            blurRadius: 24,
+            blurStyle: BlurStyle.outer,
+            offset: const Offset(0, 8),
+          ),
+        ] else
+          BoxShadow(
+            color: shadow,
+            blurRadius: cpuSoftware ? 0 : 10,
+            offset: Offset(0, cpuSoftware ? 1 : 2),
+          ),
+      ],
     ];
     final heading = Semantics(
       container: true,
@@ -150,33 +168,35 @@ class FinanceDonutPanel extends StatelessWidget {
                     ? (cpuSoftware
                         ? [
                             palette.surfaceAlt.withValues(alpha: .92),
-                            surface.withValues(alpha: .88),
+                            palette.surface.withValues(alpha: .88),
                             palette.cardTint.withValues(alpha: .90),
                           ]
                         : [
-                            palette.surfaceAlt.withValues(alpha: .74),
-                            surface,
-                            palette.cardTint.withValues(alpha: .66),
+                            const Color(0xFF1D3554).withValues(alpha: .46),
+                            const Color(0xFF0E1F36).withValues(alpha: .36),
+                            const Color(0xFF162C47).withValues(alpha: .44),
                           ])
                     : (cpuSoftware
                         ? [
-                            Colors.white.withValues(alpha: .84),
-                            surface.withValues(alpha: .78),
-                            const Color(0xFFEAF5FF).withValues(alpha: .82),
+                            Colors.white.withValues(alpha: .88),
+                            const Color(0xFFF3F9FF).withValues(alpha: .84),
+                            Colors.white.withValues(alpha: .86),
                           ]
                         : [
-                            Colors.white.withValues(alpha: .68),
-                            surface,
-                            const Color(0xFFEAF5FF).withValues(alpha: .56),
+                            Colors.white.withValues(alpha: .60),
+                            const Color(0xFFF4FAFF).withValues(alpha: .44),
+                            Colors.white.withValues(alpha: .54),
                           ]),
               )
             : null,
-        border: Border.all(
-          color: isLiquidGlass
-              ? Colors.white.withValues(alpha: dark ? .18 : .62)
-              : border,
-          width: isLiquidGlass ? 1.0 : 1.0,
-        ),
+        border: isLiquidGlass && !cpuSoftware
+            ? null
+            : Border.all(
+                color: isLiquidGlass
+                    ? Colors.white.withValues(alpha: dark ? .20 : .78)
+                    : border,
+                width: 1.0,
+              ),
         borderRadius: cardRadius,
         boxShadow: usesBackdropBlur ? const [] : panelShadows,
       ),

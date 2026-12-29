@@ -1671,8 +1671,12 @@ class _ReportRangeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeBg = palette.primaryAction ?? palette.seed;
     final activeFg = financeForegroundOn(activeBg);
+    final trackRadius = BorderRadius.circular(isLiquidGlass ? 999 : 12);
+    final pillRadius = BorderRadius.circular(isLiquidGlass ? 999 : 9);
     const items = [
       (
         value: _ReportOverviewRange.yearToDate,
@@ -1690,13 +1694,28 @@ class _ReportRangeBar extends StatelessWidget {
         label: '全部',
       ),
     ];
-    return Container(
-      height: 36,
+    final track = Container(
+      height: isLiquidGlass ? 40 : 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: palette.surfaceAlt.withValues(alpha: .78),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.border.withValues(alpha: .75)),
+        color: isLiquidGlass
+            ? Colors.white.withValues(alpha: isDark ? .10 : .46)
+            : palette.surfaceAlt.withValues(alpha: .78),
+        borderRadius: trackRadius,
+        border: isLiquidGlass && !compassIsCpuSoftwareWeb
+            ? null
+            : Border.all(color: palette.border.withValues(alpha: .75)),
+        boxShadow: isLiquidGlass && !compassIsCpuSoftwareWeb
+            ? [
+                BoxShadow(
+                  color: (palette.cardShadowColor ?? Colors.black12)
+                      .withValues(alpha: isDark ? .34 : .12),
+                  blurRadius: 16,
+                  blurStyle: BlurStyle.outer,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : const [],
       ),
       child: Row(
         children: [
@@ -1705,33 +1724,72 @@ class _ReportRangeBar extends StatelessWidget {
               child: InkWell(
                 key: item.key,
                 onTap: () => onChanged(item.value),
-                borderRadius: BorderRadius.circular(9),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: item.value == selected
-                        ? activeBg
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Text(
-                    item.label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: item.value == selected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: item.value == selected
-                          ? activeFg
-                          : palette.textMuted,
+                borderRadius: pillRadius,
+                child: () {
+                  final active = item.value == selected;
+                  final pill = AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active && !isLiquidGlass ? activeBg : null,
+                      gradient: active && isLiquidGlass
+                          ? LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color.lerp(activeBg, Colors.white, .16)!,
+                                activeBg,
+                                Color.lerp(activeBg, Colors.black, .10)!,
+                              ],
+                            )
+                          : null,
+                      borderRadius: pillRadius,
+                      boxShadow:
+                          active && isLiquidGlass && !compassIsCpuSoftwareWeb
+                              ? [
+                                  BoxShadow(
+                                    color: activeBg.withValues(alpha: .36),
+                                    blurRadius: 10,
+                                    spreadRadius: -2,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ]
+                              : const [],
                     ),
-                  ),
-                ),
+                    child: Text(
+                      item.label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active
+                            ? activeFg
+                            : (isLiquidGlass
+                                ? palette.textPrimary.withValues(alpha: .78)
+                                : palette.textMuted),
+                      ),
+                    ),
+                  );
+                  return active && isLiquidGlass
+                      ? compassGlassHighlight(
+                          color: palette.glassHighlightColor,
+                          borderRadius: pillRadius,
+                          intensity: .42,
+                          child: pill,
+                        )
+                      : pill;
+                }(),
               ),
             ),
         ],
       ),
+    );
+    if (!isLiquidGlass) return track;
+    return compassGlassHighlight(
+      color: palette.glassHighlightColor,
+      borderRadius: trackRadius,
+      intensity: .55,
+      child: track,
     );
   }
 }

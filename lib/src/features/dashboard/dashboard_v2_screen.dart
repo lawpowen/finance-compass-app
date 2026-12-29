@@ -517,44 +517,24 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
+                      child: CompassPrimaryButton(
+                        label: '规划交易',
+                        icon: Icons.event_available_outlined,
+                        outlined: true,
                         height: 48,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showTransactionEditor(
-                            context,
-                            planned: true,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.textPrimary,
-                            side: BorderSide(color: palette.border),
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(compassControlRadius),
-                            ),
-                          ),
-                          icon: const Icon(Icons.event_available_outlined),
-                          label: const Text('规划交易'),
+                        onPressed: () => _showTransactionEditor(
+                          context,
+                          planned: true,
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: SizedBox(
+                      child: CompassPrimaryButton(
+                        label: '记账',
+                        icon: Icons.edit_note_rounded,
                         height: 48,
-                        child: FilledButton.icon(
-                          onPressed: () => _showTransactionEditor(context),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: palette.resolvedPrimaryAction,
-                            foregroundColor: financeForegroundOn(
-                                palette.resolvedPrimaryAction),
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(compassControlRadius),
-                            ),
-                          ),
-                          icon: const Icon(Icons.edit_note_rounded),
-                          label: const Text('记账'),
-                        ),
+                        onPressed: () => _showTransactionEditor(context),
                       ),
                     ),
                   ],
