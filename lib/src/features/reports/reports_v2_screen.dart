@@ -15,7 +15,7 @@ import '../ai/ai_chat_screen.dart';
 import '../shared/compass_ui.dart';
 import '../shared/finance_donut.dart';
 
-enum _ReportOverviewRange { yearToDate, last12Months, allTime }
+enum _ReportOverviewRange { yearToDate, last12Months, allTime, custom }
 
 const _periodHelp = '日期范围影响净资产趋势与变化、实际现金流和支出排行。'
     '资产构成、本月预算与投资使用各自的本月末数据。';
@@ -51,6 +51,8 @@ class ReportsV2Screen extends StatefulWidget {
 
 class _ReportsV2ScreenState extends State<ReportsV2Screen> {
   _ReportOverviewRange range = _ReportOverviewRange.yearToDate;
+  DateTime? _customStartMonth;
+  DateTime? _customEndMonth;
   bool _showAllExpenseCategories = false;
   _ReportsViewData? _cachedData;
 
@@ -61,13 +63,45 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
   String _changeAmount(double value, {int decimals = 2}) => _signedMoney(value,
       currency: repository.baseCurrency, decimals: decimals);
 
+  DateTime _resolvedCustomStart(DateTime now) =>
+      _customStartMonth ?? DateTime(now.year, 1, 1);
+
+  DateTime _resolvedCustomEnd(DateTime now) {
+    final start = _resolvedCustomStart(now);
+    final end = _customEndMonth ?? DateTime(now.year, now.month, 1);
+    return end.isBefore(start) ? start : end;
+  }
+
+  Future<void> _pickCustomMonthRange(DateTime now) async {
+    final picked = await showDialog<({DateTime start, DateTime end})>(
+      context: context,
+      builder: (_) => _CustomMonthRangeDialog(
+        initialStart: _resolvedCustomStart(now),
+        initialEnd: _resolvedCustomEnd(now),
+        now: now,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _customStartMonth = picked.start;
+      _customEndMonth = picked.end;
+      range = _ReportOverviewRange.custom;
+    });
+  }
+
   _ReportsViewData _viewDataFor(DateTime now) {
     final todayKey = now.year * 10000 + now.month * 100 + now.day;
+    final customStart = _resolvedCustomStart(now);
+    final customEnd = _resolvedCustomEnd(now);
+    final customStartKey = customStart.year * 100 + customStart.month;
+    final customEndKey = customEnd.year * 100 + customEnd.month;
     final cached = _cachedData;
     if (cached != null &&
         identical(cached.repository, repository) &&
         cached.range == range &&
-        cached.todayKey == todayKey) {
+        cached.todayKey == todayKey &&
+        cached.customStartKey == customStartKey &&
+        cached.customEndKey == customEndKey) {
       return cached;
     }
 
@@ -77,8 +111,15 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
 
     final hasAccounts = repository.accounts.isNotEmpty;
     final sheet = repository.balanceSheetAt(cutoff);
-    final netWorth = sheet.netWorth;
-    final allHistory = repository.totalAssetHistory(cutoffDate: cutoff);
+    final currentNetWorth = sheet.netWorth;
+    final isCustom = range == _ReportOverviewRange.custom;
+    final rangeEndDate = isCustom
+        ? DateTime(customEnd.year, customEnd.month + 1, 0, 23, 59, 59, 999)
+        : cutoff;
+    final rangeEndMonth = isCustom ? customEnd : DateTime(now.year, now.month, 1);
+    final periodEndNetWorth =
+        isCustom ? repository.balanceSheetAt(rangeEndDate).netWorth : currentNetWorth;
+    final allHistory = repository.totalAssetHistory(cutoffDate: rangeEndDate);
     final firstHistoryDate = allHistory.isEmpty ? now : allHistory.first.date;
     final rangeStart = switch (range) {
       _ReportOverviewRange.yearToDate => DateTime(now.year, 1, 1),
@@ -86,16 +127,19 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
         DateTime(now.year, now.month - 11, 1),
       _ReportOverviewRange.allTime =>
         DateTime(firstHistoryDate.year, firstHistoryDate.month, 1),
+      _ReportOverviewRange.custom => customStart,
     };
-    final monthKeys = _monthKeysBetween(rangeStart, now);
+    final monthKeys = _monthKeysBetween(rangeStart, rangeEndMonth);
+    final endMonthKey = monthKeyFromDate(rangeEndMonth);
     final baselineDate =
         DateTime(rangeStart.year, rangeStart.month, 0, 23, 59, 59, 999);
     final startingNetWorth = repository.totalAssetsAt(baselineDate);
+    final netWorth = periodEndNetWorth;
     final growth = netWorth - startingNetWorth;
     final growthRate = startingNetWorth > 0 ? growth / startingNetWorth : null;
     final rangePoints = allHistory
         .where((point) =>
-            !point.date.isBefore(rangeStart) && point.label != currentMonthKey)
+            !point.date.isBefore(rangeStart) && point.label != endMonthKey)
         .toList();
     final chartValues = <double>[
       startingNetWorth,
@@ -105,7 +149,7 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
     final chartLabels = <String>[
       '期初',
       ...rangePoints.map((point) => point.label),
-      '本月末',
+      isCustom ? '${rangeEndMonth.year}年${rangeEndMonth.month}月' : '本月末',
     ];
     final cashFlow = repository.actualCashFlowSummaryForMonths(monthKeys);
     final monthlyCashFlows = [
@@ -199,6 +243,7 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
       _ReportOverviewRange.yearToDate => '${now.year}年至今',
       _ReportOverviewRange.last12Months => '最近12个月',
       _ReportOverviewRange.allTime => '全部时间',
+      _ReportOverviewRange.custom => '自定义期间',
     };
     final periodLabel = monthKeys.length == 1
         ? _monthLabel(monthKeys.first)
@@ -221,6 +266,8 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
       repository: repository,
       range: range,
       todayKey: todayKey,
+      customStartKey: customStartKey,
+      customEndKey: customEndKey,
       currentMonthKey: currentMonthKey,
       cutoff: cutoff,
       asOfLabel: asOfLabel,
@@ -830,6 +877,103 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
             ],
           );
 
+    Widget rangeControls({required bool wide}) {
+      final palette = financePaletteOf(context);
+      final isLiquidGlass = palette.glassHighlightColor != null;
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final rangeBar = _ReportRangeBar(
+        selected: range,
+        onChanged: (value) {
+          if (value == _ReportOverviewRange.custom) {
+            _pickCustomMonthRange(now);
+          } else {
+            setState(() => range = value);
+          }
+        },
+      );
+      final monthRangePill = Material(
+        key: const Key('reports-custom-range-pill'),
+        color: isLiquidGlass
+            ? Colors.white.withValues(alpha: isDark ? .10 : .50)
+            : palette.surfaceAlt.withValues(alpha: .82),
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: range == _ReportOverviewRange.custom
+                ? palette.seed.withValues(alpha: .65)
+                : (isLiquidGlass
+                    ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+                    : palette.border),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _pickCustomMonthRange(now),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.date_range_rounded,
+                  size: 14,
+                  color: palette.seed,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    monthKeys.length == 1
+                        ? _monthLabel(monthKeys.first)
+                        : '${_monthLabel(monthKeys.first)} ~ ${_monthLabel(monthKeys.last)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                      fontFeatures: compassTabularFigures,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 16,
+                  color: palette.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      if (wide) {
+        return Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: rangeBar,
+              ),
+              monthRangePill,
+            ],
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          rangeBar,
+          const SizedBox(height: 8),
+          Center(child: monthRangePill),
+        ],
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= compassDesktopMinWidth;
@@ -843,16 +987,7 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
             header,
             if (wide) ...[
               const SizedBox(height: 16),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SizedBox(
-                  width: 320,
-                  child: _ReportRangeBar(
-                    selected: range,
-                    onChanged: (value) => setState(() => range = value),
-                  ),
-                ),
-              ),
+              rangeControls(wide: true),
               const SizedBox(height: 16),
               _ReportScopeHeading(
                 title: '所选期间',
@@ -929,15 +1064,14 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
               ),
             ] else ...[
               const SizedBox(height: 10),
-              _ReportRangeBar(
-                selected: range,
-                onChanged: (value) => setState(() => range = value),
-              ),
+              rangeControls(wide: false),
               const SizedBox(height: 8),
-              CompassHelpHeading(
-                title: period,
-                label: '所选期间',
-                message: _periodHelp,
+              Center(
+                child: CompassHelpHeading(
+                  title: period,
+                  label: '所选期间',
+                  message: _periodHelp,
+                ),
               ),
               const SizedBox(height: 10),
               CompassCard(
@@ -1556,6 +1690,8 @@ class _ReportsViewData {
     required this.repository,
     required this.range,
     required this.todayKey,
+    required this.customStartKey,
+    required this.customEndKey,
     required this.currentMonthKey,
     required this.cutoff,
     required this.asOfLabel,
@@ -1609,6 +1745,8 @@ class _ReportsViewData {
   final FinanceRepository repository;
   final _ReportOverviewRange range;
   final int todayKey;
+  final int customStartKey;
+  final int customEndKey;
   final String currentMonthKey;
   final DateTime cutoff;
   final String asOfLabel;
@@ -1693,6 +1831,11 @@ class _ReportRangeBar extends StatelessWidget {
         key: Key('reports-range-all'),
         label: '全部',
       ),
+      (
+        value: _ReportOverviewRange.custom,
+        key: Key('reports-range-custom'),
+        label: '自定义',
+      ),
     ];
     final track = Container(
       height: isLiquidGlass ? 40 : 36,
@@ -1757,16 +1900,24 @@ class _ReportRangeBar extends StatelessWidget {
                                 ]
                               : const [],
                     ),
-                    child: Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                        color: active
-                            ? activeFg
-                            : (isLiquidGlass
-                                ? palette.textPrimary.withValues(alpha: .78)
-                                : palette.textMuted),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                active ? FontWeight.w700 : FontWeight.w500,
+                            color: active
+                                ? activeFg
+                                : (isLiquidGlass
+                                    ? palette.textPrimary.withValues(alpha: .78)
+                                    : palette.textMuted),
+                          ),
+                        ),
                       ),
                     ),
                   );
@@ -1790,6 +1941,239 @@ class _ReportRangeBar extends StatelessWidget {
       borderRadius: trackRadius,
       intensity: .55,
       child: track,
+    );
+  }
+}
+
+class _CustomMonthRangeDialog extends StatefulWidget {
+  const _CustomMonthRangeDialog({
+    required this.initialStart,
+    required this.initialEnd,
+    required this.now,
+  });
+
+  final DateTime initialStart;
+  final DateTime initialEnd;
+  final DateTime now;
+
+  @override
+  State<_CustomMonthRangeDialog> createState() =>
+      _CustomMonthRangeDialogState();
+}
+
+class _CustomMonthRangeDialogState extends State<_CustomMonthRangeDialog> {
+  late int startYear = widget.initialStart.year;
+  late int startMonth = widget.initialStart.month;
+  late int endYear = widget.initialEnd.year;
+  late int endMonth = widget.initialEnd.month;
+
+  DateTime get _start => DateTime(startYear, startMonth, 1);
+  DateTime get _end => DateTime(endYear, endMonth, 1);
+
+  void _syncBounds({required bool changedStart}) {
+    if (_end.isBefore(_start)) {
+      if (changedStart) {
+        endYear = startYear;
+        endMonth = startMonth;
+      } else {
+        startYear = endYear;
+        startMonth = endMonth;
+      }
+    }
+  }
+
+  void _applyPreset(DateTime start, DateTime end) {
+    setState(() {
+      startYear = start.year;
+      startMonth = start.month;
+      endYear = end.year;
+      endMonth = end.month;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    final now = widget.now;
+    final minYear = math.min(2020, math.min(startYear, now.year - 5));
+    final maxYear = math.max(now.year + 2, endYear);
+    final years = [for (var y = minYear; y <= maxYear; y++) y];
+    final months = [for (var m = 1; m <= 12; m++) m];
+    final monthCount =
+        (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+
+    final presets = <({String label, DateTime start, DateTime end})>[
+      (
+        label: '本月',
+        start: DateTime(now.year, now.month, 1),
+        end: DateTime(now.year, now.month, 1),
+      ),
+      (
+        label: '上个月',
+        start: DateTime(now.year, now.month - 1, 1),
+        end: DateTime(now.year, now.month - 1, 1),
+      ),
+      (
+        label: '近 3 个月',
+        start: DateTime(now.year, now.month - 2, 1),
+        end: DateTime(now.year, now.month, 1),
+      ),
+      (
+        label: '近 6 个月',
+        start: DateTime(now.year, now.month - 5, 1),
+        end: DateTime(now.year, now.month, 1),
+      ),
+      (
+        label: '去年全年',
+        start: DateTime(now.year - 1, 1, 1),
+        end: DateTime(now.year - 1, 12, 1),
+      ),
+    ];
+
+    Widget monthSelector({
+      required String label,
+      required int year,
+      required int month,
+      required ValueChanged<int> onYearChanged,
+      required ValueChanged<int> onMonthChanged,
+    }) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: year,
+                    isDense: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    ),
+                    items: [
+                      for (final y in years)
+                        DropdownMenuItem(value: y, child: Text('$y年')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) onYearChanged(value);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 5,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: month,
+                    isDense: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    ),
+                    items: [
+                      for (final m in months)
+                        DropdownMenuItem(value: m, child: Text('$m月')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) onMonthChanged(value);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+
+    return AlertDialog(
+      title: const Text('选择统计期间'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final preset in presets)
+                    ActionChip(
+                      label: Text(preset.label),
+                      onPressed: () => _applyPreset(preset.start, preset.end),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              monthSelector(
+                label: '开始月份',
+                year: startYear,
+                month: startMonth,
+                onYearChanged: (v) => setState(() {
+                  startYear = v;
+                  _syncBounds(changedStart: true);
+                }),
+                onMonthChanged: (v) => setState(() {
+                  startMonth = v;
+                  _syncBounds(changedStart: true);
+                }),
+              ),
+              const SizedBox(height: 12),
+              monthSelector(
+                label: '结束月份',
+                year: endYear,
+                month: endMonth,
+                onYearChanged: (v) => setState(() {
+                  endYear = v;
+                  _syncBounds(changedStart: false);
+                }),
+                onMonthChanged: (v) => setState(() {
+                  endMonth = v;
+                  _syncBounds(changedStart: false);
+                }),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: palette.surfaceAlt.withValues(alpha: .72),
+                  borderRadius: BorderRadius.circular(compassControlRadius),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Text(
+                  '$startYear年$startMonth月 ~ $endYear年$endMonth月 · 共 $monthCount 个月',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const Key('reports-custom-range-apply'),
+          onPressed: () => Navigator.of(context).pop((start: _start, end: _end)),
+          child: const Text('确定'),
+        ),
+      ],
     );
   }
 }

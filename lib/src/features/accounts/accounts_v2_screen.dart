@@ -11,7 +11,6 @@ import '../../core/utils/currency_formatter.dart'
     show moneyDisplayParts, normalizeCurrency;
 import '../shared/compass_ui.dart';
 import '../shared/finance_donut.dart';
-import '../settings/settings_reference_pages.dart';
 import 'account_detail_screen.dart';
 import 'account_form_dialog.dart';
 import 'asset_goals_page.dart';
@@ -112,20 +111,6 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
         final desktop = constraints.maxWidth >= compassDesktopMinWidth;
         final palette = financePaletteOf(context);
         final textTheme = Theme.of(context).textTheme;
-        final accountManagement = IconButton(
-          tooltip: '个人账户',
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => AccountSyncPage(repository: repository),
-            ),
-          ),
-          icon: CompassIconBadge(
-            icon: Icons.person_rounded,
-            size: 38,
-            color: palette.seed,
-          ),
-        );
         final heading = CompassPageHeader(
           title: '账户',
           actions: [
@@ -143,8 +128,6 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               const SizedBox(width: 6),
             ],
             if (!isNonCurrentCutoff) ...[
-              accountManagement,
-              const SizedBox(width: 10),
               if (desktop)
                 FilledButton.icon(
                   onPressed: () => _editAccount(context),

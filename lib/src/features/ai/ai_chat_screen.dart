@@ -22,12 +22,20 @@ const _suggestions = [
 ];
 
 class AiChatEntryButton extends StatelessWidget {
-  const AiChatEntryButton({super.key});
+  const AiChatEntryButton({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => IconButton(
         tooltip: 'AI 理财助手',
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
+        padding: compact ? EdgeInsets.zero : null,
+        constraints:
+            compact ? const BoxConstraints.tightFor(width: 38, height: 38) : null,
+        icon: Icon(
+          Icons.chat_bubble_outline_rounded,
+          size: compact ? 20 : 24,
+        ),
         onPressed: () {
           final container = ProviderScope.containerOf(context, listen: false);
           Navigator.of(context).push(MaterialPageRoute<void>(

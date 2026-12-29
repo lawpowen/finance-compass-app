@@ -18,7 +18,6 @@ import '../ai/ai_chat_screen.dart';
 import '../budgets/budgets_v2_screen.dart';
 import '../shared/compass_ui.dart';
 import '../shared/finance_donut.dart';
-import '../settings/settings_reference_pages.dart';
 import '../transactions/transaction_composer_page.dart';
 import '../transactions/transaction_form_dialog.dart';
 import '../transactions/transactions_v2_screen.dart';
@@ -265,6 +264,51 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
     final budgetAlerts = data.budgetAlerts;
     final recentItems = data.recentItems;
 
+    final notifications = _buildNotificationHistory(
+      repository: repository,
+      now: now,
+      today: today,
+      baseCurrency: baseCurrency,
+      activeReminders: activeReminders,
+      closingCards: closingCards,
+      budgetAlerts: budgetAlerts,
+    );
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Widget headerCircleShell(Widget child) {
+      final circle = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isLiquidGlass
+              ? Colors.white.withValues(alpha: isDark ? .12 : .54)
+              : palette.surfaceAlt.withValues(alpha: .72),
+          border: isLiquidGlass && !compassIsCpuSoftwareWeb
+              ? null
+              : Border.all(color: palette.border.withValues(alpha: .85)),
+          boxShadow: isLiquidGlass && !compassIsCpuSoftwareWeb
+              ? [
+                  BoxShadow(
+                    color: (palette.cardShadowColor ?? Colors.black12)
+                        .withValues(alpha: isDark ? .36 : .14),
+                    blurRadius: 12,
+                    blurStyle: BlurStyle.outer,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : const [],
+        ),
+        child: SizedBox(width: 38, height: 38, child: Center(child: child)),
+      );
+      if (!isLiquidGlass) return circle;
+      return compassGlassHighlight(
+        color: palette.glassHighlightColor,
+        borderRadius: BorderRadius.circular(999),
+        intensity: .9,
+        child: circle,
+      );
+    }
+
     Widget header({required bool wide}) => CompassPageHeader(
           title: '财务罗盘',
           actions: [
@@ -280,44 +324,48 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                 icon: const Icon(Icons.edit_note_rounded),
                 label: const Text('记账'),
               ),
-              const SizedBox(width: 20),
+              const SizedBox(width: 14),
             ],
-            CircleAvatar(
-              radius: 17,
-              backgroundColor: palette.seed,
-              child: Text('L',
-                  style: TextStyle(color: financeForegroundOn(palette.seed))),
-            ),
+            headerCircleShell(const AiChatEntryButton(compact: true)),
             const SizedBox(width: 8),
-            InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AccountSyncPage(repository: repository),
-                ),
+            headerCircleShell(
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    key: const Key('dashboard-notification-history-btn'),
+                    tooltip: '历史通知',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 38,
+                      height: 38,
+                    ),
+                    onPressed: () => _showNotificationHistorySheet(
+                      context,
+                      notifications,
+                    ),
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 21,
+                    ),
+                  ),
+                  if (notifications.isNotEmpty)
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: palette.expense,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Row(
-                  children: [
-                    Text('个人账户', style: Theme.of(context).textTheme.bodyMedium),
-                    const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            const AiChatEntryButton(),
-            IconButton(
-              tooltip: '通知与提醒',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => NotificationsPage(repository: repository),
-                ),
-              ),
-              icon: const Icon(Icons.notifications_none_rounded, size: 27),
             ),
           ],
         );
@@ -1507,6 +1555,238 @@ class _RecentTransactionRow extends StatelessWidget {
       ),
     );
   }
+}
+
+List<_NotificationHistoryItem> _buildNotificationHistory({
+  required FinanceRepository repository,
+  required DateTime now,
+  required DateTime today,
+  required String baseCurrency,
+  required List<CreditCardPaymentReminder> activeReminders,
+  required List<Account> closingCards,
+  required List<
+      ({
+        String categoryId,
+        double used,
+        double planned,
+        double limit,
+        double rate,
+      })> budgetAlerts,
+}) {
+  final items = <_NotificationHistoryItem>[];
+  final todayUtc = DateTime.utc(today.year, today.month, today.day);
+  for (final reminder in activeReminders) {
+    final dueUtc = DateTime.utc(
+      reminder.dueDate.year,
+      reminder.dueDate.month,
+      reminder.dueDate.day,
+    );
+    final days = dueUtc.difference(todayUtc).inDays;
+    final urgency = days < 0
+        ? '已逾期 ${-days} 天'
+        : days == 0
+            ? '今日到期'
+            : '$days 天后到期';
+    items.add(_NotificationHistoryItem(
+      date: reminder.dueDate,
+      icon: Icons.credit_card_rounded,
+      tone: days <= 0 ? _NoticeTone.danger : _NoticeTone.warning,
+      title: '${reminder.account.name} · $urgency',
+      subtitle:
+          '待还 ${compassMoney(reminder.amountDue, currency: reminder.account.currency)}',
+      badge: '${reminder.dueDate.month}/${reminder.dueDate.day}',
+    ));
+  }
+  for (final card in closingCards) {
+    items.add(_NotificationHistoryItem(
+      date: today,
+      icon: Icons.receipt_long_rounded,
+      tone: _NoticeTone.info,
+      title: '${card.name} · 今日账单日',
+      subtitle: '本期消费即将出账，请核对账单明细',
+      badge: '${today.month}/${today.day}',
+    ));
+  }
+  for (final alert in budgetAlerts) {
+    final pct = (alert.rate * 100).round();
+    final over = alert.rate > 1.0;
+    items.add(_NotificationHistoryItem(
+      date: now,
+      icon: Icons.pie_chart_rounded,
+      tone: over ? _NoticeTone.danger : _NoticeTone.warning,
+      title:
+          '${repository.categoryName(alert.categoryId)}预算${over ? '已超支' : '接近预警'}（$pct%）',
+      subtitle:
+          '已用 ${compassMoney(alert.used, currency: baseCurrency, decimals: 0)} / 预算 ${compassMoney(alert.limit, currency: baseCurrency, decimals: 0)}',
+      badge: over ? '超支' : '预警',
+    ));
+  }
+  final windowStart = today.subtract(const Duration(days: 30));
+  final windowEnd = today.add(const Duration(days: 14));
+  final plannedBills = repository.transactions
+      .where((tx) =>
+          tx.status == TransactionStatus.planned &&
+          !tx.transactionDate.isBefore(windowStart) &&
+          !tx.transactionDate.isAfter(windowEnd))
+      .toList()
+    ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+  for (final tx in plannedBills.take(8)) {
+    final catName =
+        tx.categoryId == null ? '预计交易' : repository.categoryName(tx.categoryId!);
+    final label = (tx.merchant != null && tx.merchant!.trim().isNotEmpty)
+        ? tx.merchant!.trim()
+        : catName;
+    final isPast = tx.transactionDate.isBefore(today);
+    items.add(_NotificationHistoryItem(
+      date: tx.transactionDate,
+      icon: Icons.event_note_rounded,
+      tone: isPast ? _NoticeTone.warning : _NoticeTone.info,
+      title: '$label · ${isPast ? '待确认预计记录' : '近期预计支出'}',
+      subtitle: compassMoney(tx.amount, currency: tx.currency),
+      badge: '${tx.transactionDate.month}/${tx.transactionDate.day}',
+    ));
+  }
+  items.sort((a, b) => b.date.compareTo(a.date));
+  return items;
+}
+
+Future<void> _showNotificationHistorySheet(
+  BuildContext context,
+  List<_NotificationHistoryItem> items,
+) {
+  final palette = financePaletteOf(context);
+  final textTheme = Theme.of(context).textTheme;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: palette.surface,
+    builder: (sheetContext) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    '历史通知',
+                    style: textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  CompassStatusBadge(
+                    label: '${items.length} 条',
+                    color: items.isEmpty ? palette.textMuted : palette.seed,
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: CompassEmptyState(
+                    icon: Icons.notifications_none_rounded,
+                    title: '暂无历史通知',
+                    subtitle: '账单到期、预算预警与近期预计提醒会集中记录在这里。',
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) {
+                      final item = items[index];
+                      final toneColor = switch (item.tone) {
+                        _NoticeTone.danger => palette.expense,
+                        _NoticeTone.warning => palette.warning,
+                        _NoticeTone.info => palette.seed,
+                      };
+                      return CompassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        radius: compassCompactCardRadius,
+                        child: Row(
+                          children: [
+                            CompassIconBadge(
+                              icon: item.icon,
+                              color: toneColor,
+                              size: 36,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    style: textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.subtitle,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      fontFeatures: compassTabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            CompassStatusBadge(
+                              label: item.badge,
+                              color: toneColor,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+enum _NoticeTone { danger, warning, info }
+
+class _NotificationHistoryItem {
+  const _NotificationHistoryItem({
+    required this.date,
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+  });
+
+  final DateTime date;
+  final IconData icon;
+  final _NoticeTone tone;
+  final String title;
+  final String subtitle;
+  final String badge;
 }
 
 class _DashboardViewData {
