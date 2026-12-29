@@ -401,27 +401,40 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
             child: Semantics(
               button: true,
               label: '选择账户统计截止月份',
-              child: InkWell(
-                key: const Key('account-cutoff-selector'),
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => _selectCutoffMonth(context),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.calendar_month_outlined, size: 18),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '统计截止 · ${selectedCutoffMonth.year}年${selectedCutoffMonth.month}月',
-                          style: textTheme.bodySmall,
+              child: Material(
+                color: palette.surfaceAlt.withValues(alpha: .72),
+                shape: StadiumBorder(
+                  side: BorderSide(color: palette.border.withValues(alpha: .85)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const Key('account-cutoff-selector'),
+                  onTap: () => _selectCutoffMonth(context),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.calendar_month_outlined,
+                          size: 16,
+                          color: palette.seed,
                         ),
-                      ),
-                      const SizedBox(width: 3),
-                      const Icon(Icons.arrow_drop_down_rounded, size: 18),
-                    ],
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '统计截止 · ${selectedCutoffMonth.year}年${selectedCutoffMonth.month}月',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: palette.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.expand_more_rounded, size: 17),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -542,7 +555,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
             )
           else
             for (final (index, account) in visibleAccounts.indexed) ...[
-              if (desktop && index > 0) compassHairline,
+              if (index > 0) compassHairline,
               _AccountRow(
                 account: account,
                 repository: repository,
@@ -613,13 +626,31 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                 ],
               )
             else ...[
-              ...netAssetsSummary,
-              const SizedBox(height: 14),
+              CompassCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: netAssetsSummary,
+                ),
+              ),
+              const SizedBox(height: 12),
               assetGoals,
-              const SizedBox(height: 14),
-              ...allocation,
-              const SizedBox(height: 18),
-              ...accountList,
+              const SizedBox(height: 12),
+              CompassCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: allocation,
+                ),
+              ),
+              const SizedBox(height: 12),
+              CompassCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: accountList,
+                ),
+              ),
             ],
           ],
         );

@@ -279,7 +279,7 @@ void main() {
       scrollable: scrollable,
     );
     expect(find.text('溢缴 MYR 80.00'), findsOneWidget);
-    expect(find.byType(CompassDualProgressBar), findsOneWidget);
+    expect(find.byType(CompassDualProgressBar), findsWidgets);
 
     await tester.ensureVisible(find.text('现金').last);
     await tester.tap(find.text('现金').last);
@@ -480,7 +480,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(CompassDualProgressBar), findsNothing);
+    expect(find.byType(CompassDualProgressBar), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.textContaining('日均可用'), findsNothing);
     expect(

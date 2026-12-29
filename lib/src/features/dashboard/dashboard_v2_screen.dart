@@ -528,7 +528,8 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                             foregroundColor: palette.textPrimary,
                             side: BorderSide(color: palette.border),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius:
+                                  BorderRadius.circular(compassControlRadius),
                             ),
                           ),
                           icon: const Icon(Icons.event_available_outlined),
@@ -547,7 +548,8 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                             foregroundColor: financeForegroundOn(
                                 palette.resolvedPrimaryAction),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius:
+                                  BorderRadius.circular(compassControlRadius),
                             ),
                           ),
                           icon: const Icon(Icons.edit_note_rounded),
@@ -1240,10 +1242,12 @@ class _DashboardKpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
     final textTheme = Theme.of(context).textTheme;
+    final badgeColor = deltaColor ?? palette.textMuted;
     return CompassCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      radius: 16,
+      radius: compassCompactCardRadius,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1266,15 +1270,26 @@ class _DashboardKpiCard extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerEnd,
-                      child: Text(
-                        deltaLabel!,
-                        key: deltaKey,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: deltaColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: compassTabularFigures,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeColor.withValues(alpha: .12),
+                          borderRadius:
+                              BorderRadius.circular(compassPillRadius),
+                        ),
+                        child: Text(
+                          deltaLabel!,
+                          key: deltaKey,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: badgeColor,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: compassTabularFigures,
+                          ),
                         ),
                       ),
                     ),
@@ -1302,11 +1317,20 @@ class _DashboardKpiCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.bodySmall?.copyWith(fontSize: 11),
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                style: textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  fontFeatures: compassTabularFigures,
+                ),
+              ),
+            ),
           ),
         ],
       ),

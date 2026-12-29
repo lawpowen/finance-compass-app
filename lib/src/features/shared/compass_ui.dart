@@ -1282,6 +1282,7 @@ class CompassDistributionBar extends StatelessWidget {
       child: SizedBox(
         height: height,
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: List.generate(values.length, (index) {
             final ratio =
                 total == 0 ? 1 / values.length : values[index].abs() / total;
@@ -1290,7 +1291,7 @@ class CompassDistributionBar extends StatelessWidget {
               child: ColoredBox(
                 color: colors[index],
                 child: labels == null
-                    ? null
+                    ? const SizedBox.expand()
                     : Center(
                         child: Text(
                           labels![index],
@@ -1364,6 +1365,7 @@ class _CompassAreaChartState extends State<CompassAreaChart> {
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
     final resolvedLineColor = widget.lineColor ?? palette.seed;
+    final fontFamily = DefaultTextStyle.of(context).style.fontFamily;
     return SizedBox(
       width: double.infinity,
       height: widget.height,
@@ -1382,6 +1384,7 @@ class _CompassAreaChartState extends State<CompassAreaChart> {
                 formatValue: widget.formatValue,
                 showMinMaxLabels: widget.showMinMaxLabels,
                 palette: palette,
+                fontFamily: fontFamily,
               ),
             ),
           );
@@ -1420,6 +1423,7 @@ class _CompassAreaChartPainter extends CustomPainter {
     required this.formatValue,
     required this.showMinMaxLabels,
     required this.palette,
+    this.fontFamily,
   });
 
   final List<double> values;
@@ -1431,6 +1435,7 @@ class _CompassAreaChartPainter extends CustomPainter {
   final String Function(double value)? formatValue;
   final bool showMinMaxLabels;
   final FinanceThemePalette palette;
+  final String? fontFamily;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1548,6 +1553,7 @@ class _CompassAreaChartPainter extends CustomPainter {
           text: tooltipText,
           style: TextStyle(
             color: financeForegroundOn(palette.textPrimary),
+            fontFamily: fontFamily,
             fontSize: 11,
             fontWeight: FontWeight.w600,
             fontFeatures: compassTabularFigures,
@@ -1587,6 +1593,7 @@ class _CompassAreaChartPainter extends CustomPainter {
         text: text,
         style: TextStyle(
           color: palette.textMuted.withValues(alpha: .72),
+          fontFamily: fontFamily,
           fontSize: 10,
           fontFeatures: compassTabularFigures,
         ),
@@ -1607,7 +1614,8 @@ class _CompassAreaChartPainter extends CustomPainter {
       oldDelegate.lineColor != lineColor ||
       oldDelegate.activeIndex != activeIndex ||
       oldDelegate.showMinMaxLabels != showMinMaxLabels ||
-      oldDelegate.palette != palette;
+      oldDelegate.palette != palette ||
+      oldDelegate.fontFamily != fontFamily;
 }
 
 /// Pinned bottom action bar for forms and detail workflows so primary actions

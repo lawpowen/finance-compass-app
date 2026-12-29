@@ -326,39 +326,6 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
       title: '报表',
       actions: [
         const AiChatEntryButton(),
-        PopupMenuButton<_ReportOverviewRange>(
-          initialValue: range,
-          tooltip: '选择报表范围',
-          onSelected: (value) => setState(() => range = value),
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-              value: _ReportOverviewRange.yearToDate,
-              child: Text('今年至今'),
-            ),
-            PopupMenuItem(
-              value: _ReportOverviewRange.last12Months,
-              child: Text('最近 12 个月'),
-            ),
-            PopupMenuItem(
-              value: _ReportOverviewRange.allTime,
-              child: Text('全部时间'),
-            ),
-          ],
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            decoration: BoxDecoration(
-              border: Border.all(color: financePaletteOf(context).border),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: [
-                Text(rangeLabel),
-                const Icon(Icons.keyboard_arrow_down_rounded),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
         IconButton(
           tooltip: '分享所选期间报表',
           onPressed: () => SharePlus.instance.share(
@@ -566,19 +533,36 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
                 ),
               ),
               if (data.momExpenseRate != null || data.momCashNetDelta != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    '本月环比：',
-                    if (data.momExpenseRate != null &&
-                        data.momExpenseDelta != null)
-                      '消费支出较上月 ${_signedPercent(data.momExpenseRate!)}（${_changeAmount(data.momExpenseDelta!, decimals: 0)}）',
-                    if (data.momCashNetDelta != null)
-                      '${data.momExpenseRate != null ? ' · ' : ''}现金净流入较上月 ${_changeAmount(data.momCashNetDelta!, decimals: 0)}',
-                  ].join(),
-                  key: const Key('reports-mom-summary'),
-                  style: textTheme.bodySmall?.copyWith(
-                    fontFeatures: compassTabularFigures,
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: financePaletteOf(context)
+                        .surfaceAlt
+                        .withValues(alpha: .65),
+                    borderRadius: BorderRadius.circular(compassControlRadius),
+                    border: Border.all(
+                      color: financePaletteOf(context)
+                          .border
+                          .withValues(alpha: .8),
+                    ),
+                  ),
+                  child: Text(
+                    [
+                      '本月环比：',
+                      if (data.momExpenseRate != null &&
+                          data.momExpenseDelta != null)
+                        '消费支出较上月 ${_signedPercent(data.momExpenseRate!)}（${_changeAmount(data.momExpenseDelta!, decimals: 0)}）',
+                      if (data.momCashNetDelta != null)
+                        '${data.momExpenseRate != null ? ' · ' : ''}现金净流入较上月 ${_changeAmount(data.momCashNetDelta!, decimals: 0)}',
+                    ].join(),
+                    key: const Key('reports-mom-summary'),
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 11.5,
+                      fontFeatures: compassTabularFigures,
+                    ),
                   ),
                 ),
               ],
@@ -858,7 +842,18 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
           children: [
             header,
             if (wide) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  width: 320,
+                  child: _ReportRangeBar(
+                    selected: range,
+                    onChanged: (value) => setState(() => range = value),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               _ReportScopeHeading(
                 title: '所选期间',
                 date: period,
@@ -933,31 +928,42 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
                 ],
               ),
             ] else ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
+              _ReportRangeBar(
+                selected: range,
+                onChanged: (value) => setState(() => range = value),
+              ),
+              const SizedBox(height: 8),
               CompassHelpHeading(
                 title: period,
                 label: '所选期间',
                 message: _periodHelp,
               ),
-              const SizedBox(height: 14),
-              ...netWorthSection(wide: false),
-              const SizedBox(height: 24),
+              const SizedBox(height: 10),
+              CompassCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: netWorthSection(wide: false),
+                ),
+              ),
+              const SizedBox(height: 18),
               cashFlowHeading,
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               CompassCard(child: cashFlowContent(wide: false)),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               spendingHeading,
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               CompassCard(child: spendContent(wide: false)),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               assetsSection(wide: false),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               budgetHeading,
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               CompassCard(child: budgetContent),
-              const SizedBox(height: 24),
+              const SizedBox(height: 18),
               investmentHeading,
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               CompassCard(child: investmentContent),
             ],
           ],
@@ -1651,4 +1657,81 @@ class _ReportsViewData {
   final String rangeLabel;
   final String periodLabel;
   final String shareText;
+}
+
+class _ReportRangeBar extends StatelessWidget {
+  const _ReportRangeBar({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final _ReportOverviewRange selected;
+  final ValueChanged<_ReportOverviewRange> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final activeBg = palette.primaryAction ?? palette.seed;
+    final activeFg = financeForegroundOn(activeBg);
+    const items = [
+      (
+        value: _ReportOverviewRange.yearToDate,
+        key: Key('reports-range-ytd'),
+        label: '今年至今',
+      ),
+      (
+        value: _ReportOverviewRange.last12Months,
+        key: Key('reports-range-12m'),
+        label: '近 12 月',
+      ),
+      (
+        value: _ReportOverviewRange.allTime,
+        key: Key('reports-range-all'),
+        label: '全部',
+      ),
+    ];
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt.withValues(alpha: .78),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border.withValues(alpha: .75)),
+      ),
+      child: Row(
+        children: [
+          for (final item in items)
+            Expanded(
+              child: InkWell(
+                key: item.key,
+                onTap: () => onChanged(item.value),
+                borderRadius: BorderRadius.circular(9),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: item.value == selected
+                        ? activeBg
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    item.label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: item.value == selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: item.value == selected
+                          ? activeFg
+                          : palette.textMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -331,7 +331,6 @@ class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
                   Expanded(
                     child: CompassCard(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      radius: 14,
                       child: Column(children: details),
                     ),
                   ),
@@ -345,8 +344,11 @@ class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
                   child: allocation,
                 ),
               ),
-              const SizedBox(height: 28),
-              ...details,
+              const SizedBox(height: 16),
+              CompassCard(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                child: Column(children: details),
+              ),
             ],
           ],
         );
@@ -1081,223 +1083,291 @@ class _BudgetEditorPageState extends State<BudgetEditorPage> {
     final categoryName = categoryId == null
         ? '请选择'
         : budgetCategoryLabel(repository, categoryId!);
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: CompassBackground(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+    final sidePadding = math.max(
+      16.0,
+      (MediaQuery.sizeOf(context).width - compassSubpageMaxWidth) / 2,
+    );
+    return CompassBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        bottomNavigationBar: CompassStickyFooter(
+          padding: EdgeInsets.fromLTRB(sidePadding, 10, sidePadding, 12),
+          child: SizedBox(
+            height: 48,
+            child: CompassPrimaryButton(
+              label: isStopping ? '确认停用预算' : '保存更改',
+              onPressed: saving ? null : _save,
+            ),
+          ),
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
             children: [
-              Row(
-                children: [
-                  const CompassBackButton(),
-                  Expanded(
-                    child: Text(
-                      '${widget.initialBudget == null ? '新增' : '编辑'}$categoryName预算',
-                      style: Theme.of(context).textTheme.titleLarge,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
-              const SizedBox(height: 28),
-              Center(
-                child: Column(
+              Padding(
+                padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 6),
+                child: Row(
                   children: [
-                    Text(
-                      isStopping
-                          ? (parentOwnerLabel != null
-                              ? '停用后支出归入「$parentOwnerLabel」预算'
-                              : '从${_monthLabel(effectiveMonthKey)}起停用独立预算')
-                          : '${compassMoney(base, currency: currency)}  +  结转 ${preview == null ? '—' : displayAmount(preview.carried, preview.carriedValued)}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 14),
-                    Text(isStopping ? '独立预算状态' : '有效预算',
-                        style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(height: 5),
-                    Text(
-                      isStopping
-                          ? '已停用'
-                          : preview == null
-                              ? '—'
-                              : displayAmount(
-                                  preview.effective, preview.effectiveValued),
-                      key: const Key('budget-editor-effective'),
-                      style: TextStyle(
-                        color: isStopping
-                            ? financePaletteOf(context).warning
-                            : financePaletteOf(context).seed,
-                        fontSize: 44,
-                        fontWeight: FontWeight.w600,
+                    const CompassBackButton(),
+                    Expanded(
+                      child: Text(
+                        '${widget.initialBudget == null ? '新增' : '编辑'}$categoryName预算',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isStopping
-                          ? '${_monthLabel(effectiveMonthKey)}起停用 · 历史月份不受影响'
-                          : stopNextMonth
-                              ? '${_monthLabel(effectiveMonthKey)} · 仅本月生效'
-                              : _monthLabel(effectiveMonthKey),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    const SizedBox(width: 48),
                   ],
                 ),
               ),
-              if (!isStopping &&
-                  preview != null &&
-                  widget.initialBudget != null) ...[
-                const SizedBox(height: 16),
-                _BudgetUsageSummary(
-                  actual: priced && preview.actualValued
-                      ? inCurrency(preview.actual)
-                      : null,
-                  planned: priced && preview.plannedValued
-                      ? inCurrency(preview.planned)
-                      : null,
-                  remaining: priced &&
-                          preview.effectiveValued &&
-                          preview.actualValued &&
-                          preview.plannedValued
-                      ? inCurrency(
-                          preview.effective - preview.actual - preview.planned)
-                      : null,
-                  baseCurrency: currency,
-                ),
-              ],
-              const SizedBox(height: 26),
-              _BudgetEditorRow(
-                icon: Icons.shield_outlined,
-                title: '支出类别',
-                value: categoryName,
-                onTap: _pickCategory,
-              ),
-              _BudgetEditorInputRow(
-                icon: Icons.account_balance_wallet_outlined,
-                title: '基础预算',
-                currency: currency,
-                controller: amountController,
-                onChanged: (_) => setState(() {}),
-              ),
-              _BudgetEditorRow(
-                icon: Icons.calendar_month_outlined,
-                title: '生效月份',
-                value: _monthLabel(effectiveMonthKey),
-                onTap: _pickMonth,
-                help: '从该月起持续生效，直到同一类别设置新的月份预算。',
-              ),
-              if (!isStopping)
-                _BudgetEditorRow(
-                  icon: Icons.event_repeat_rounded,
-                  title: '生效周期',
-                  value: stopNextMonth
-                      ? '仅本月生效（下月停用）'
-                      : effectiveOverrideFuture
-                          ? '覆盖后续规则，一直沿用'
-                          : futureRules.isNotEmpty
-                              ? '保留${_monthLabel(futureRules.first.monthKey)}起规则'
-                              : '持续沿用',
-                  onTap: _pickDurationMode,
-                  help: '持续沿用会自动继承到后续月份；如更晚月份已有旧规则，可选择覆盖后续规则使本次修改一路沿用至今；选择仅本月生效会在下月自动归 0 停用。',
-                ),
-              if (futureRules.isNotEmpty && !stopNextMonth) ...[
-                const SizedBox(height: 10),
-                CompassCard(
-                  key: const Key('budget-future-rules-notice'),
-                  padding: const EdgeInsets.all(14),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(sidePadding, 4, sidePadding, 20),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        effectiveOverrideFuture
-                            ? '将从${_monthLabel(effectiveMonthKey)}起整体沿用，保存时清除后续规则：${_formatFutureRulesSummary(futureRules)}。'
-                            : '注意：该类别在更晚月份已有 ${futureRules.length} 条规则（${_formatFutureRulesSummary(futureRules)}），本次修改默认仅生效至${_monthLabel(shiftBudgetMonthKey(futureRules.first.monthKey, -1))}。',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: effectiveOverrideFuture
-                                  ? financePaletteOf(context).seed
-                                  : financePaletteOf(context).warning,
+                      CompassCard(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                        child: Column(
+                          children: [
+                            Text(
+                              isStopping
+                                  ? (parentOwnerLabel != null
+                                      ? '停用后支出归入「$parentOwnerLabel」预算'
+                                      : '从${_monthLabel(effectiveMonthKey)}起停用独立预算')
+                                  : '${compassMoney(base, currency: currency)}  +  结转 ${preview == null ? '—' : displayAmount(preview.carried, preview.carriedValued)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                              textAlign: TextAlign.center,
                             ),
+                            const SizedBox(height: 8),
+                            Text(isStopping ? '独立预算状态' : '有效预算',
+                                style: Theme.of(context).textTheme.bodySmall),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                isStopping
+                                    ? '已停用'
+                                    : preview == null
+                                        ? '—'
+                                        : displayAmount(preview.effective,
+                                            preview.effectiveValued),
+                                key: const Key('budget-editor-effective'),
+                                style: TextStyle(
+                                  color: isStopping
+                                      ? financePaletteOf(context).warning
+                                      : financePaletteOf(context).seed,
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: compassTabularFigures,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            CompassStatusBadge(
+                              label: isStopping
+                                  ? '${_monthLabel(effectiveMonthKey)}起停用 · 历史月份不受影响'
+                                  : stopNextMonth
+                                      ? '${_monthLabel(effectiveMonthKey)} · 仅本月生效'
+                                      : _monthLabel(effectiveMonthKey),
+                              color: isStopping
+                                  ? financePaletteOf(context).warning
+                                  : financePaletteOf(context).seed,
+                            ),
+                            if (!isStopping &&
+                                preview != null &&
+                                widget.initialBudget != null) ...[
+                              const SizedBox(height: 14),
+                              _BudgetUsageSummary(
+                                actual: priced && preview.actualValued
+                                    ? inCurrency(preview.actual)
+                                    : null,
+                                planned: priced && preview.plannedValued
+                                    ? inCurrency(preview.planned)
+                                    : null,
+                                remaining: priced &&
+                                        preview.effectiveValued &&
+                                        preview.actualValued &&
+                                        preview.plannedValued
+                                    ? inCurrency(preview.effective -
+                                        preview.actual -
+                                        preview.planned)
+                                    : null,
+                                baseCurrency: currency,
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: TextButton(
-                          onPressed: () => setState(() =>
-                              overrideFutureRules = !effectiveOverrideFuture),
-                          child: Text(
-                            effectiveOverrideFuture
-                                ? '改回保留后续规则'
-                                : '改为覆盖后续规则，一直沿用',
-                          ),
+                      const SizedBox(height: 12),
+                      CompassCard(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _BudgetEditorRow(
+                              icon: Icons.shield_outlined,
+                              title: '支出类别',
+                              value: categoryName,
+                              onTap: _pickCategory,
+                            ),
+                            _BudgetEditorInputRow(
+                              icon: Icons.account_balance_wallet_outlined,
+                              title: '基础预算',
+                              currency: currency,
+                              controller: amountController,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            _BudgetEditorRow(
+                              icon: Icons.calendar_month_outlined,
+                              title: '生效月份',
+                              value: _monthLabel(effectiveMonthKey),
+                              onTap: _pickMonth,
+                              help: '从该月起持续生效，直到同一类别设置新的月份预算。',
+                            ),
+                            if (!isStopping)
+                              _BudgetEditorRow(
+                                icon: Icons.event_repeat_rounded,
+                                title: '生效周期',
+                                value: stopNextMonth
+                                    ? '仅本月生效（下月停用）'
+                                    : effectiveOverrideFuture
+                                        ? '覆盖后续规则，一直沿用'
+                                        : futureRules.isNotEmpty
+                                            ? '保留${_monthLabel(futureRules.first.monthKey)}起规则'
+                                            : '持续沿用',
+                                onTap: _pickDurationMode,
+                                help:
+                                    '持续沿用会自动继承到后续月份；如更晚月份已有旧规则，可选择覆盖后续规则使本次修改一路沿用至今；选择仅本月生效会在下月自动归 0 停用。',
+                              ),
+                            if (futureRules.isNotEmpty && !stopNextMonth) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                key: const Key('budget-future-rules-notice'),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: financePaletteOf(context)
+                                      .surfaceAlt
+                                      .withValues(alpha: .65),
+                                  borderRadius: BorderRadius.circular(
+                                      compassControlRadius),
+                                  border: Border.all(
+                                    color: financePaletteOf(context).border,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      effectiveOverrideFuture
+                                          ? '将从${_monthLabel(effectiveMonthKey)}起整体沿用，保存时清除后续规则：${_formatFutureRulesSummary(futureRules)}。'
+                                          : '注意：该类别在更晚月份已有 ${futureRules.length} 条规则（${_formatFutureRulesSummary(futureRules)}），本次修改默认仅生效至${_monthLabel(shiftBudgetMonthKey(futureRules.first.monthKey, -1))}。',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: effectiveOverrideFuture
+                                                ? financePaletteOf(context).seed
+                                                : financePaletteOf(context)
+                                                    .warning,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: TextButton(
+                                        onPressed: () => setState(() =>
+                                            overrideFutureRules =
+                                                !effectiveOverrideFuture),
+                                        child: Text(
+                                          effectiveOverrideFuture
+                                              ? '改回保留后续规则'
+                                              : '改为覆盖后续规则，一直沿用',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            _BudgetEditorRow(
+                              icon: Icons.notifications_none_rounded,
+                              title: '提醒阈值',
+                              value: '${(threshold * 100).round()}%',
+                              onTap: _pickThreshold,
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    secondary: Icon(
+                                      Icons.refresh_rounded,
+                                      color: financePaletteOf(context).seed,
+                                    ),
+                                    title: const Text('结转规则'),
+                                    value: !isStopping &&
+                                        !stopNextMonth &&
+                                        rollover,
+                                    onChanged: isStopping || stopNextMonth
+                                        ? null
+                                        : (value) =>
+                                            setState(() => rollover = value),
+                                  ),
+                                ),
+                                const CompassHelpButton(
+                                  title: '结转规则',
+                                  message:
+                                      '未用完的预算会加到下个月。超支的金额会扣减下个月的预算。停用或仅本月生效时不向后结转。',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton.icon(
+                                onPressed: preview == null
+                                    ? null
+                                    : () => _showNextMonthPreview(
+                                          displayAmount(preview.nextBaseAmount,
+                                              preview.nextBaseValued),
+                                          displayAmount(preview.nextCarried,
+                                              preview.nextCarriedValued),
+                                          displayAmount(preview.nextEffective,
+                                              preview.nextEffectiveValued),
+                                          nextMonthDisabled:
+                                              preview.nextMonthDisabled,
+                                          nextParentOwnerLabel: categoryId ==
+                                                  null
+                                              ? null
+                                              : () {
+                                                  final nextMonth =
+                                                      shiftBudgetMonthKey(
+                                                          effectiveMonthKey, 1);
+                                                  final owner = repository
+                                                      .parentBudgetOwnerFor(
+                                                          categoryId!,
+                                                          nextMonth);
+                                                  return owner == null
+                                                      ? null
+                                                      : budgetCategoryLabel(
+                                                          repository, owner);
+                                                }(),
+                                        ),
+                                icon: const Icon(Icons.trending_up_rounded),
+                                label: const Text('预览下月预算'),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-              _BudgetEditorRow(
-                icon: Icons.notifications_none_rounded,
-                title: '提醒阈值',
-                value: '${(threshold * 100).round()}%',
-                onTap: _pickThreshold,
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      secondary: Icon(
-                        Icons.refresh_rounded,
-                        color: financePaletteOf(context).seed,
-                      ),
-                      title: const Text('结转规则'),
-                      value: !isStopping && !stopNextMonth && rollover,
-                      onChanged: isStopping || stopNextMonth
-                          ? null
-                          : (value) => setState(() => rollover = value),
-                    ),
-                  ),
-                  const CompassHelpButton(
-                    title: '结转规则',
-                    message: '未用完的预算会加到下个月。超支的金额会扣减下个月的预算。停用或仅本月生效时不向后结转。',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: preview == null
-                    ? null
-                    : () => _showNextMonthPreview(
-                          displayAmount(
-                              preview.nextBaseAmount, preview.nextBaseValued),
-                          displayAmount(
-                              preview.nextCarried, preview.nextCarriedValued),
-                          displayAmount(preview.nextEffective,
-                              preview.nextEffectiveValued),
-                          nextMonthDisabled: preview.nextMonthDisabled,
-                          nextParentOwnerLabel: categoryId == null
-                              ? null
-                              : () {
-                                  final nextMonth =
-                                      shiftBudgetMonthKey(effectiveMonthKey, 1);
-                                  final owner = repository.parentBudgetOwnerFor(
-                                      categoryId!, nextMonth);
-                                  return owner == null
-                                      ? null
-                                      : budgetCategoryLabel(repository, owner);
-                                }(),
-                        ),
-                icon: const Icon(Icons.trending_up_rounded),
-                label: const Text('预览下月预算'),
-              ),
-              const SizedBox(height: 28),
-              CompassPrimaryButton(
-                label: isStopping ? '确认停用预算' : '保存更改',
-                onPressed: saving ? null : _save,
               ),
             ],
           ),
@@ -1697,11 +1767,25 @@ class _BudgetRow extends StatelessWidget {
                     CompassIconBadge(icon: row.icon, size: 36),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        row.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleSmall,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            row.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 5),
+                          CompassDualProgressBar(
+                            actualRatio: actualRatio,
+                            plannedRatio: plannedRatio,
+                            alertThreshold: threshold,
+                            actualColor: statusColor,
+                            height: 4.5,
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -2221,6 +2305,8 @@ class _BudgetEditorInputRow extends StatelessWidget {
                 textAlign: TextAlign.right,
                 onChanged: onChanged,
                 decoration: InputDecoration(
+                  filled: false,
+                  fillColor: Colors.transparent,
                   prefixText: '$currency ',
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,

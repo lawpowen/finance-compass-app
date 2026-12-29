@@ -198,7 +198,7 @@ void main() {
     expect(find.byKey(const Key('reports-category-1-name')), findsNothing);
 
     await _selectRange(tester, '${now.year}年至今', '最近 12 个月');
-    expect(find.text('最近12个月'), findsOneWidget);
+    expect(find.textContaining('最近12个月'), findsWidgets);
     expect(_text(tester, 'reports-cash-inflow'), compassMoney(1000));
     expect(find.byKey(const Key('reports-category-1-name')), findsNothing);
 
@@ -1033,9 +1033,12 @@ Future<void> _selectRange(
   String current,
   String option,
 ) async {
-  await tester.tap(find.text(current));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(option).last);
+  final key = switch (option) {
+    '最近 12 个月' => const Key('reports-range-12m'),
+    '全部时间' => const Key('reports-range-all'),
+    _ => const Key('reports-range-ytd'),
+  };
+  await tester.tap(find.byKey(key));
   await tester.pumpAndSettle();
 }
 

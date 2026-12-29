@@ -331,7 +331,7 @@ void main() {
     expect(find.text('剩余'), findsOneWidget);
     expect(find.text('超出 MYR 100'), findsOneWidget);
     expect(find.textContaining(RegExp(r'实际|预计|结转')), findsNothing);
-    expect(find.byType(CompassDualProgressBar), findsNothing);
+    expect(find.byType(CompassDualProgressBar), findsNWidgets(5));
     expect(tester.takeException(), isNull);
     await tester.tap(find.widgetWithText(FilledButton, '调整'));
     await tester.pumpAndSettle();
