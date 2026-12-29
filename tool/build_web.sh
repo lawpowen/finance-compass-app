@@ -45,7 +45,8 @@ rm -rf build/web
 # A failed build or check must not leave a partial webroot for packaging.
 trap 'status=$?; if [ "$status" -ne 0 ]; then rm -rf build/web; fi; exit "$status"' EXIT
 "$FLUTTER" build web --release --no-web-resources-cdn --base-href "$BASE_HREF" \
-  --dart-define="FINANCE_SYNC_WEB=${FINANCE_SYNC_WEB:-false}"
+  --dart-define="FINANCE_SYNC_WEB=${FINANCE_SYNC_WEB:-false}" \
+  --dart-define="FINANCE_PREVIEW_DEMO_DATA=${FINANCE_PREVIEW_DEMO_DATA:-false}"
 # Debug-only sidecars and Flutter's build bookkeeping are not loaded at runtime
 # and are not published.
 rm -f build/web/.last_build_id build/web/drift_worker.dart build/web/drift_worker.js.deps build/web/drift_worker.js.map

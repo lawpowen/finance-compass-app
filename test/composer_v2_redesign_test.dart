@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:finance_app/src/core/data/finance_repository.dart';
+import 'package:finance_app/src/core/data/preview_demo_seed.dart';
 import 'package:finance_app/src/core/database/app_database.dart'
     hide Account, AssetSnapshot, Budget, Category;
 import 'package:finance_app/src/core/models/account.dart';
@@ -235,5 +236,31 @@ void main() {
     // Sticky footer shows delete and save buttons directly.
     expect(find.text('删除交易'), findsOneWidget);
     expect(find.text('保存修改'), findsWidgets);
+  });
+
+  test('seedPreviewDemoDataIfEmpty populates realistic valued ledger idempotently',
+      () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final empty = await FinanceRepository.load(db);
+    final seeded = await seedPreviewDemoDataIfEmpty(
+      empty,
+      now: DateTime(2026, 12, 29),
+    );
+
+    expect(seeded.accounts.length, 6);
+    expect(seeded.categories.length, 12);
+    expect(seeded.budgets.length, 6);
+    expect(seeded.transactions.length, greaterThanOrEqualTo(20));
+    expect(seeded.snapshots.length, 6);
+    expect(seeded.transactionTemplates.length, 4);
+    expect(seeded.budgetMonthIsValued('2026-12'), isTrue);
+
+    // Calling a second time is a no-op and preserves exact counts.
+    final again = await seedPreviewDemoDataIfEmpty(
+      seeded,
+      now: DateTime(2026, 12, 29),
+    );
+    expect(again.transactions.length, seeded.transactions.length);
   });
 }
