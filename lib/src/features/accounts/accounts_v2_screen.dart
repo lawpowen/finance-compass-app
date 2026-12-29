@@ -280,19 +280,19 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
         );
         final assetGoals = CompassCard(
           key: const Key('asset-goals-card'),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.all(compassSpace16),
           onTap: () => _openAssetGoals(context, goalCutoff),
           child: Row(
             children: [
-              const CompassIconBadge(
+              CompassIconBadge(
                 icon: Icons.flag_outlined,
-                size: 42,
-                outlined: true,
+                color: palette.seed,
+                size: 40,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: compassSpace12),
               Expanded(child: goalDetails),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded),
+              const SizedBox(width: compassSpace4),
+              const Icon(Icons.chevron_right_rounded, size: 20),
             ],
           ),
         );
@@ -374,7 +374,8 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
               label: '选择账户统计截止月份',
               child: Material(
                 color: palette.surfaceAlt.withValues(alpha: .72),
-                shape: StadiumBorder(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                   side: BorderSide(color: palette.border.withValues(alpha: .85)),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -382,8 +383,10 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                   key: const Key('account-cutoff-selector'),
                   onTap: () => _selectCutoffMonth(context),
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: compassSpace12,
+                      vertical: 7,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -398,7 +401,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                             '统计截止 · ${selectedCutoffMonth.year}年${selectedCutoffMonth.month}月',
                             style: textTheme.bodySmall?.copyWith(
                               color: palette.textPrimary,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -412,7 +415,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
             ),
           ),
           if (isNonCurrentCutoff) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: compassSpace8),
             Align(
               alignment:
                   desktop ? AlignmentDirectional.centerStart : Alignment.center,
@@ -420,12 +423,14 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                 key: Key(isFuture
                     ? 'account-future-cutoff-banner'
                     : 'account-historical-cutoff-banner'),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: compassSpace12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: (isFuture ? palette.seed : palette.expense)
-                      .withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(16),
+                      .withValues(alpha: .10),
+                  borderRadius: BorderRadius.circular(compassControlRadius),
                 ),
                 child: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -651,6 +656,7 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
     var selectedTab = selectedCutoffMonth.isAfter(_currentMonth) ? 1 : 0;
     final selected = await showModalBottomSheet<DateTime>(
       context: context,
+      useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
@@ -1098,36 +1104,41 @@ class _AccountGroupSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     const labels = ['现金', '信用', '贷款', '投资', '退休'];
     final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeBg = palette.primaryAction ?? palette.seed;
+    final innerRadius = compassInnerRadius(compassControlRadius, 3);
     return Container(
-      height: 42,
+      height: 40,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        border: Border.all(color: palette.border),
-        borderRadius: BorderRadius.circular(10),
+        color: isLiquidGlass
+            ? Colors.white.withValues(alpha: isDark ? .07 : .48)
+            : palette.surfaceAlt.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(compassControlRadius),
       ),
       child: Row(
         children: List.generate(labels.length, (index) {
           final selected = selectedIndex == index;
           return Expanded(
             child: InkWell(
+              borderRadius: BorderRadius.circular(innerRadius),
               onTap: () => onChanged(index),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? palette.seed : Colors.transparent,
-                  border: index == 0
-                      ? null
-                      : Border(
-                          left: BorderSide(color: palette.border),
-                        ),
+                  color: selected ? activeBg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(innerRadius),
                 ),
                 child: Text(
                   labels[index],
                   style: TextStyle(
+                    fontSize: 13,
                     color: selected
-                        ? financeForegroundOn(palette.seed)
-                        : palette.textPrimary,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                        ? financeForegroundOn(activeBg)
+                        : palette.textMuted,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -1274,19 +1285,18 @@ class _AccountRow extends StatelessWidget {
             if (reconciledMonth != null) '已对账 $reconciledMonth',
           ].join(' · ');
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(compassControlRadius),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 13),
+        padding: const EdgeInsets.symmetric(vertical: compassSpace12),
         child: Row(
           children: [
             CompassIconBadge(
               icon: _accountIcon(account.accountType),
               color: palette.seed,
-              size: 46,
-              outlined: true,
+              size: 40,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: compassSpace12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

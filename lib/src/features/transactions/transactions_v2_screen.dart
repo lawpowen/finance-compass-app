@@ -2203,19 +2203,20 @@ class _StatusSwitch extends StatelessWidget {
     final palette = financePaletteOf(context);
     final glass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final track = Container(
-      height: 34,
+    final trackRadius = BorderRadius.circular(compassControlRadius);
+    return Container(
+      height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: glass
             ? (isDark
                 ? palette.surface.withValues(alpha: .74)
-                : Colors.white.withValues(alpha: .46))
+                : Colors.white.withValues(alpha: .60))
             : palette.surfaceAlt,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: trackRadius,
         border: Border.all(
           color: glass
-              ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+              ? Colors.white.withValues(alpha: isDark ? .18 : .76)
               : palette.border,
         ),
       ),
@@ -2238,12 +2239,6 @@ class _StatusSwitch extends StatelessWidget {
         ],
       ),
     );
-    return compassGlassHighlight(
-      color: palette.glassHighlightColor,
-      borderRadius: BorderRadius.circular(18),
-      intensity: .5,
-      child: track,
-    );
   }
 }
 
@@ -2261,52 +2256,37 @@ class _StatusButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
-    final glassLens = selected && palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final innerRadius = BorderRadius.circular(
+      compassInnerRadius(compassControlRadius, 3),
+    );
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: innerRadius,
       child: Container(
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: glassLens
-              ? null
-              : (selected
-                  ? palette.seed.withValues(alpha: .18)
-                  : Colors.transparent),
-          // Liquid Glass: raised crystal lens like the dock's active pill.
-          gradient: glassLens
-              ? LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: isDark
-                      ? [
-                          palette.selectedSurface ?? palette.surfaceAlt,
-                          palette.surfaceAlt.withValues(alpha: .88),
-                        ]
-                      : [
-                          Colors.white.withValues(alpha: .96),
-                          const Color(0xFFDDF0FF).withValues(alpha: .86),
-                        ],
+          color: selected
+              ? (palette.glassHighlightColor != null
+                  ? (isDark
+                      ? Colors.white.withValues(alpha: .16)
+                      : Colors.white.withValues(alpha: .94))
+                  : palette.surface)
+              : Colors.transparent,
+          borderRadius: innerRadius,
+          border: selected
+              ? Border.all(
+                  color: palette.border.withValues(alpha: isDark ? .55 : .8),
+                  width: 0.75,
                 )
-              : null,
-          borderRadius: BorderRadius.circular(15),
-          boxShadow: glassLens && !compassIsCpuSoftwareWeb
-              ? [
-                  BoxShadow(
-                    color: palette.seed.withValues(alpha: .16),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
               : null,
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? palette.seed : null,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+            color: selected ? palette.textPrimary : palette.textMuted,
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),
@@ -2329,54 +2309,62 @@ class _QuickFilterPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: 36,
-        constraints: const BoxConstraints(maxWidth: 124),
-        margin: const EdgeInsets.only(right: 7),
-        child: Material(
-          color: selected
-              ? financePaletteOf(context).seed.withValues(alpha: .12)
-              : Colors.transparent,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: selected
-                  ? financePaletteOf(context).seed
-                  : financePaletteOf(context).border,
-            ),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            customBorder: const StadiumBorder(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 14,
-                    color: financePaletteOf(context).seed,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: selected ? financePaletteOf(context).seed : null,
-                        fontSize: 10.5,
-                      ),
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(8),
+      side: BorderSide(
+        color: selected ? palette.seed : palette.border,
+      ),
+    );
+    return Container(
+      height: 36,
+      constraints: const BoxConstraints(maxWidth: 124),
+      margin: const EdgeInsets.only(right: compassSpace8),
+      child: Material(
+        color: selected
+            ? palette.seed.withValues(alpha: .10)
+            : Colors.transparent,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? palette.seed : palette.textMuted,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? palette.seed : palette.textPrimary,
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(width: 3),
-                  const Icon(Icons.keyboard_arrow_down_rounded, size: 14),
-                ],
-              ),
+                ),
+                const SizedBox(width: 3),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 14,
+                  color: palette.textMuted,
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _DesktopLedgerHeader extends StatelessWidget {

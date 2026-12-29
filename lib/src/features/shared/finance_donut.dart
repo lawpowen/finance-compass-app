@@ -132,7 +132,7 @@ class FinanceDonutPanel extends StatelessWidget {
           ),
     ];
     final glassShadowColor = isLiquidGlass && !cpuSoftware
-        ? palette.cardShadowColor?.withValues(alpha: dark ? .44 : .16)
+        ? palette.cardShadowColor?.withValues(alpha: dark ? .28 : .09)
         : null;
     final heading = Semantics(
       container: true,
@@ -157,25 +157,25 @@ class FinanceDonutPanel extends StatelessWidget {
                 colors: dark
                     ? (cpuSoftware
                         ? [
-                            palette.surfaceAlt.withValues(alpha: .92),
-                            palette.surface.withValues(alpha: .88),
-                            palette.cardTint.withValues(alpha: .90),
+                            palette.surfaceAlt.withValues(alpha: .94),
+                            palette.surface.withValues(alpha: .90),
+                            palette.cardTint.withValues(alpha: .92),
                           ]
                         : [
-                            const Color(0xFF1D3554).withValues(alpha: .46),
-                            const Color(0xFF0E1F36).withValues(alpha: .36),
-                            const Color(0xFF162C47).withValues(alpha: .44),
+                            const Color(0xFF19222E).withValues(alpha: .66),
+                            const Color(0xFF121A24).withValues(alpha: .56),
+                            const Color(0xFF161F2A).withValues(alpha: .62),
                           ])
                     : (cpuSoftware
                         ? [
-                            Colors.white.withValues(alpha: .88),
-                            const Color(0xFFF3F9FF).withValues(alpha: .84),
-                            Colors.white.withValues(alpha: .86),
+                            Colors.white.withValues(alpha: .92),
+                            const Color(0xFFF6F8FB).withValues(alpha: .88),
+                            Colors.white.withValues(alpha: .90),
                           ]
                         : [
-                            Colors.white.withValues(alpha: .60),
-                            const Color(0xFFF4FAFF).withValues(alpha: .44),
-                            Colors.white.withValues(alpha: .54),
+                            Colors.white.withValues(alpha: .74),
+                            const Color(0xFFF6F8FB).withValues(alpha: .62),
+                            Colors.white.withValues(alpha: .70),
                           ]),
               )
             : null,
@@ -334,8 +334,8 @@ class FinanceDonutPanel extends StatelessWidget {
         return compassGlassOuterShadow(
           borderRadius: cardRadius,
           shadowColor: glassShadowColor,
-          blurRadius: 16,
-          offset: const Offset(0, 6),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
           child: blurred,
         );
       }
@@ -351,8 +351,8 @@ class FinanceDonutPanel extends StatelessWidget {
       return compassGlassOuterShadow(
         borderRadius: cardRadius,
         shadowColor: glassShadowColor,
-        blurRadius: 14,
-        offset: const Offset(0, 5),
+        blurRadius: 10,
+        offset: const Offset(0, 3),
         child: highlightedPanel,
       );
     }
