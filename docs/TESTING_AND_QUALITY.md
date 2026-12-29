@@ -1,5 +1,12 @@
 # 测试与质量
 
+## 全仓静态诊断清零与 Flutter 3.44 API 迁移（Web 48）
+
+2026-12-29，Web 48 提交 `2a9b560` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地严格模式 `flutter analyze` 输出 **`No issues found!`**（0 error、0 warning、0 info，清零历史 67 条 info）；Flutter 全仓测试 576 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过、0 失败。
+
+- 同步更新 `test/asset_goals_page_test.dart`、`test/phase1_safety_test.dart` 与 `test/quick_template_reorder_test.dart` 以覆盖 `ReorderableListView.onReorderItem` 新索引语义，确保拖拽排序与主币种优先级调整完全准确。
+- 线上核验：`finance-compass-web-1`（`5fb54a4aa166`）与 `finance-compass-sync-1`（`e69dca0ffa4f`，`healthy`，保留 `agy_hydrogen` / `gemini-4-hydrogen-low` 与 `/run/finance-agy/chat.sock`）运行正常，`finance-compass-agy@lawpowen.service` 处于 `active`，`http://127.0.0.1:18765/api/sync/v1/health` 返回 HTTP 200，本地与公网 `service-worker.js` 均为 `finance-compass-shell-consent-v0.10.1-sync48`，公网 `/precache-hashes.json` 返回 HTTP 200（`no-cache, no-store, must-revalidate`），公网 `main.dart.js` 与容器 `/srv/main.dart.js` SHA-256 一致（`be766101a916a3bfe66d6bc36becd2024ba0aa4c2c5fc586b6890a32ff311f8a`），`~/finance-compass-deploy/current` 已切换至 `/home/lawpowen/finance-compass-deploy/releases/web48-2a9b5607cdde`。
+
 ## AI 理财助手本地速览、重试与快捷追问（Web 47）
 
 2026-12-28，Web 47 提交 `e109127` 在 Homelab 上线（通过 `sh deploy/sync/homelab-compose.sh up -d --build --no-deps web` 仅更新 `web` 容器，原同步容器 `e69dca0ffa4f`、`finance-compass-agy@lawpowen.service` 与原账本卷保持运行）。Windows 本地 `flutter analyze --no-fatal-infos` 0 error、0 warning；Flutter 全仓测试 576 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过、0 失败。

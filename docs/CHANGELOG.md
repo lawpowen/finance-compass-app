@@ -1,5 +1,20 @@
 # 变更记录
 
+## Web 48（2026-12-29）
+
+Homelab 已部署前端提交 `2a9b560`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync48`，主程序 SHA-256 `be766101a916a3bfe66d6bc36becd2024ba0aa4c2c5fc586b6890a32ff311f8a`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
+
+### 全仓静态诊断清零与 Flutter 3.44 废弃 API 全面迁移
+
+- **行为**：无破坏性界面变动，全面迁移 Flutter 3.44 废弃 API 并清零全仓历史累积的 67 条静态诊断 info，提升 widget 常量复用、异步上下文安全与长期框架升级兼容性。
+- **设计**：
+  - 迁移全部 10 处 `DropdownButtonFormField.value` → `initialValue`、3 处 `ReorderableListView.onReorder` → `onReorderItem`（按新索引语义移除旧的 `newIndex -= 1` 偏移并同步更新测试）、3 处 `ListView.cacheExtent` → `ScrollCacheExtent.pixels(...)`、2 处 `TickerMode.of(context)` → `TickerMode.valuesOf(context).enabled`。
+  - 修复 `transactions_v2_screen.dart` 跨异步间隙的 `context.mounted` 守卫、`transaction_automation_pages.dart` 公共构造暴露私有类型（`_TemplatePresentation`/`_RecurringPresentation` 改为公开类型）、移除冗余 import 与多余插值花括号、补全 `const` 构造函数，并将 `test/ai_analysis_integration_test.dart` 的 `print` 迁移为 `debugPrint`；PWA 缓存升级至 `finance-compass-shell-consent-v0.10.1-sync48`。
+- **安全与运维**：仅更新前端 `web` 容器，原 `sync` 容器、`agy_hydrogen` 桥接与 SQLite 账本卷保持运行。
+- **文档**：同步更新 `docs/TESTING_AND_QUALITY.md`、`docs/CHANGELOG.md`。
+- **验证**：严格模式 `flutter analyze` 输出 **`No issues found!`**（0 error / 0 warning / 0 info）；Flutter 全仓测试 576 项通过、2 项条件跳过、0 失败；Node Web 测试 25 项通过；Homelab 健康检查 HTTP 200、公网 `service-worker.js`（`sync48`）、`precache-hashes.json` 与 `main.dart.js` SHA-256 一致，`sync` 与 `agy` 桥接保持健康运行。
+- **限制**：无新增限制，后续提交可直接执行不带 `--no-fatal-infos` 的严格 `flutter analyze` 门禁。
+
 ## Web 47（2026-12-28）
 
 Homelab 已部署前端提交 `e109127`（仅重建并切换 `web` 容器，`finance-compass-shell-consent-v0.10.1-sync47`，主程序 SHA-256 `fe6fae79ceb99ad62f53e4d6e8e1425f32d0668d391d377f73097e77dd61e59f`；原同步容器 `e69dca0ffa4f`、`agy_hydrogen` 与原账本卷保持运行）。
