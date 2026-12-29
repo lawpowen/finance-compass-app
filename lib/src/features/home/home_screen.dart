@@ -535,25 +535,25 @@ class _CompassDockState extends State<_CompassDock> {
               colors: isDark
                   ? (cpuSoftwareWeb
                       ? [
+                          palette.surfaceAlt.withValues(alpha: .94),
+                          palette.surface.withValues(alpha: .90),
                           palette.surfaceAlt.withValues(alpha: .92),
-                          palette.surface.withValues(alpha: .88),
-                          palette.surfaceAlt.withValues(alpha: .90),
                         ]
                       : [
-                          const Color(0xFF1F3858).withValues(alpha: .46),
-                          const Color(0xFF0C1A2E).withValues(alpha: .36),
-                          const Color(0xFF172E4C).withValues(alpha: .44),
+                          const Color(0xFF1A232F).withValues(alpha: .64),
+                          const Color(0xFF121A24).withValues(alpha: .54),
+                          const Color(0xFF161F2A).withValues(alpha: .60),
                         ])
                   : (cpuSoftwareWeb
                       ? [
-                          Colors.white.withValues(alpha: .88),
-                          const Color(0xFFEAF5FF).withValues(alpha: .84),
-                          Colors.white.withValues(alpha: .86),
+                          Colors.white.withValues(alpha: .92),
+                          const Color(0xFFF6F8FB).withValues(alpha: .88),
+                          Colors.white.withValues(alpha: .90),
                         ]
                       : [
-                          Colors.white.withValues(alpha: .46),
-                          const Color(0xFFEAF6FF).withValues(alpha: .30),
-                          Colors.white.withValues(alpha: .42),
+                          Colors.white.withValues(alpha: .66),
+                          const Color(0xFFF6F8FB).withValues(alpha: .52),
+                          Colors.white.withValues(alpha: .62),
                         ]),
             ),
             border: cpuSoftwareWeb
@@ -597,10 +597,10 @@ class _CompassDockState extends State<_CompassDock> {
                             borderRadius: radius,
                             shadowColor: isLiquidGlass && !cpuSoftwareWeb
                                 ? (palette.dockShadowColor ?? Colors.black26)
-                                    .withValues(alpha: isDark ? .52 : .20)
+                                    .withValues(alpha: isDark ? .36 : .12)
                                 : null,
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 borderRadius: radius,
@@ -925,26 +925,23 @@ class _DockLiquidLensIndicator extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: isDark
                   ? [
-                      Colors.white.withValues(alpha: .26),
-                      palette.seed.withValues(alpha: .24),
+                      Colors.white.withValues(alpha: .20),
                       Colors.white.withValues(alpha: .14),
+                      Colors.white.withValues(alpha: .10),
                     ]
                   : [
                       Colors.white.withValues(alpha: .94),
-                      const Color(0xFFE2F2FF).withValues(alpha: .72),
-                      Colors.white.withValues(alpha: .86),
+                      const Color(0xFFF3F6FA).withValues(alpha: .82),
+                      Colors.white.withValues(alpha: .90),
                     ],
             ),
             boxShadow: cpuSoftwareWeb
                 ? const []
                 : [
                     BoxShadow(
-                      color: isDark
-                          ? palette.seed.withValues(alpha: .28)
-                          : const Color(0x2E0066D6),
-                      blurRadius: 12,
-                      spreadRadius: -2,
-                      offset: const Offset(0, 3),
+                      color: Colors.black.withValues(alpha: isDark ? .26 : .08),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
                   ],
           ),
@@ -989,7 +986,7 @@ class _DockFloatingLabel extends StatelessWidget {
         .toDouble();
     final isLiquidGlass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(999);
+    final radius = BorderRadius.circular(8);
     final bg = (palette.monochrome ? palette.textPrimary : palette.seed)
         .withValues(alpha: 1);
     // At this luminance black and white have equal contrast against the fill.
@@ -1020,10 +1017,9 @@ class _DockFloatingLabel extends StatelessWidget {
           boxShadow: [
             if (!cpuSoftwareWeb)
               BoxShadow(
-                color:
-                    isDark ? const Color(0x4D020812) : const Color(0x2B0A6ED1),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                color: Colors.black.withValues(alpha: isDark ? .34 : .12),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
           ],
         ),

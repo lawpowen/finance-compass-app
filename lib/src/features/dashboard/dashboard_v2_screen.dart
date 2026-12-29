@@ -276,31 +276,32 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
     final isLiquidGlass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Widget headerCircleShell(Widget child) {
-      final circle = DecoratedBox(
+    Widget headerButtonShell(Widget child) {
+      final radius = BorderRadius.circular(compassControlRadius);
+      final shell = DecoratedBox(
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          borderRadius: radius,
           color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .12 : .56)
-              : palette.surfaceAlt.withValues(alpha: .72),
+              ? Colors.white.withValues(alpha: isDark ? .10 : .68)
+              : palette.surfaceAlt.withValues(alpha: .78),
           border: isLiquidGlass && !compassIsCpuSoftwareWeb
               ? null
               : Border.all(color: palette.border.withValues(alpha: .85)),
         ),
         child: SizedBox(width: 38, height: 38, child: Center(child: child)),
       );
-      if (!isLiquidGlass) return circle;
+      if (!isLiquidGlass) return shell;
       return compassGlassOuterShadow(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: radius,
         shadowColor: (palette.cardShadowColor ?? Colors.black12)
-            .withValues(alpha: isDark ? .36 : .14),
-        blurRadius: 10,
-        offset: const Offset(0, 3),
+            .withValues(alpha: isDark ? .26 : .09),
+        blurRadius: 8,
+        offset: const Offset(0, 2),
         child: compassGlassHighlight(
           color: palette.glassHighlightColor,
-          borderRadius: BorderRadius.circular(999),
-          intensity: .9,
-          child: circle,
+          borderRadius: radius,
+          intensity: .65,
+          child: shell,
         ),
       );
     }
@@ -311,20 +312,20 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
             if (wide) ...[
               OutlinedButton.icon(
                 onPressed: () => _showTransactionEditor(context, planned: true),
-                icon: const Icon(Icons.event_available_outlined),
+                icon: const Icon(Icons.event_available_outlined, size: 18),
                 label: const Text('规划交易'),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: compassSpace8),
               FilledButton.icon(
                 onPressed: () => _showTransactionEditor(context),
-                icon: const Icon(Icons.edit_note_rounded),
+                icon: const Icon(Icons.edit_note_rounded, size: 18),
                 label: const Text('记账'),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: compassSpace12),
             ],
-            headerCircleShell(const AiChatEntryButton(compact: true)),
-            const SizedBox(width: 8),
-            headerCircleShell(
+            headerButtonShell(const AiChatEntryButton(compact: true)),
+            const SizedBox(width: compassSpace8),
+            headerButtonShell(
               Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -342,7 +343,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                     ),
                     icon: const Icon(
                       Icons.notifications_none_rounded,
-                      size: 21,
+                      size: 20,
                     ),
                   ),
                   if (notifications.isNotEmpty)
@@ -368,8 +369,13 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
 
     Widget forecast({required bool wide}) => Padding(
           padding: wide
-              ? const EdgeInsets.all(22)
-              : const EdgeInsets.fromLTRB(18, 20, 18, 0),
+              ? const EdgeInsets.all(compassSpace24)
+              : const EdgeInsets.fromLTRB(
+                  compassSpace16,
+                  compassSpace16,
+                  compassSpace16,
+                  0,
+                ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -473,6 +479,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                               CompassStatusBadge(
                                 label: '预计持平',
                                 color: palette.textMuted,
+                                icon: Icons.horizontal_rule_rounded,
                               )
                             else
                               CompassStatusBadge(
@@ -557,7 +564,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                 ],
               ),
               if (!wide) ...[
-                const SizedBox(height: 18),
+                const SizedBox(height: compassSpace16),
                 Row(
                   children: [
                     Expanded(
@@ -572,7 +579,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: compassSpace12),
                     Expanded(
                       child: CompassPrimaryButton(
                         label: '记账',
@@ -583,7 +590,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: compassSpace16),
               ],
             ],
           ),
@@ -645,6 +652,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                 CompassStatusBadge(
                   label: '$totalAttentionCount 项',
                   color: palette.expense,
+                  icon: Icons.notifications_active_outlined,
                 ),
             ],
           ),
@@ -672,6 +680,9 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
               final badgeColor = daysUntil <= 0
                   ? palette.expense
                   : (daysUntil <= 3 ? palette.warning : palette.textMuted);
+              final badgeIcon = daysUntil <= 0
+                  ? Icons.error_outline_rounded
+                  : Icons.schedule_rounded;
               return _AttentionRow(
                 icon: Icons.credit_card_rounded,
                 title: isEstimated
@@ -684,6 +695,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                         currency: item.account.currency),
                 ].join(' · '),
                 badgeLabel: badgeLabel,
+                badgeIcon: badgeIcon,
                 badgeColor: badgeColor,
                 badgeInverted: daysUntil <= 0 && !isEstimated,
                 amount: repository.hasExchangeRate(item.account.currency)
@@ -744,6 +756,9 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                 badgeLabel: isOverspent
                     ? '超出 ${(warning.rate * 100).round()}%'
                     : '已达 ${(warning.rate * 100).round()}%',
+                badgeIcon: isOverspent
+                    ? Icons.error_outline_rounded
+                    : Icons.warning_amber_rounded,
                 badgeColor: alertColor,
                 badgeInverted: isOverspent,
                 amount: isOverspent
@@ -936,9 +951,9 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                   : compassPagePadding.copyWith(bottom: 34)),
           children: [
             header(wide: wide),
-            SizedBox(height: wide ? 20 : 14),
+            SizedBox(height: wide ? compassSpace24 : compassSpace16),
             kpiStrip,
-            const SizedBox(height: 16),
+            SizedBox(height: wide ? compassSpace24 : compassSpace16),
             if (wide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -951,7 +966,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                           padding: EdgeInsets.zero,
                           child: forecast(wide: true),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: compassSpace24),
                         CompassCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -961,14 +976,14 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 24),
+                  const SizedBox(width: compassSpace24),
                   SizedBox(
                     width: 360,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         distribution,
-                        const SizedBox(height: 16),
+                        const SizedBox(height: compassSpace24),
                         recentTransactionsCard,
                       ],
                     ),
@@ -983,7 +998,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                     forecast(wide: false),
                     compassHairline,
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                      padding: const EdgeInsets.all(compassSpace16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: attention(),
@@ -992,9 +1007,9 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: compassSpace16),
               distribution,
-              const SizedBox(height: 16),
+              const SizedBox(height: compassSpace16),
               recentTransactionsCard,
             ],
           ],
@@ -1140,28 +1155,153 @@ class _DashboardKpiStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
     final netWorthDeltaLabel = _formatMomAmount(netWorthMomDelta);
     final netDeltaLabel = _formatMomAmount(netMomDelta);
-    final cards = [
-      _DashboardKpiCard(
-        key: const Key('dashboard-kpi-net-worth'),
-        label: '净资产',
-        deltaKey: const Key('dashboard-kpi-net-worth-mom'),
-        deltaLabel: netWorthDeltaLabel,
-        deltaColor: netWorthMomDelta == null
-            ? null
-            : (netWorthMomDelta! >= 0 ? palette.income : palette.expense),
-        value: compassMoney(netWorth, currency: baseCurrency, decimals: 0),
-        subtitle:
-            '资产 ${compassMoney(totalAssets, currency: baseCurrency, decimals: 0)} · 负债 ${compassMoney(debt, currency: baseCurrency, decimals: 0)}',
-        valueColor: moneyDisplayParts(netWorth, decimals: 0).sign < 0
-            ? palette.expense
-            : palette.textPrimary,
-        onTap: onOpenAccounts,
+    final netWorthColor = moneyDisplayParts(netWorth, decimals: 0).sign < 0
+        ? palette.expense
+        : palette.textPrimary;
+    final assetRatioBase = totalAssets.abs() + debt.abs();
+    final assetShare = assetRatioBase > 0
+        ? (totalAssets.abs() / assetRatioBase).clamp(0.0, 1.0)
+        : 1.0;
+
+    final netWorthHero = InkWell(
+      key: const Key('dashboard-kpi-net-worth'),
+      onTap: onOpenAccounts,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: wide ? compassSpace24 : compassSpace16,
+          vertical: compassSpace16,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                Text(
+                  '净资产',
+                  style: textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
+                ),
+                if (netWorthDeltaLabel != null) ...[
+                  const SizedBox(width: compassSpace8),
+                  Flexible(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _DashboardDeltaTag(
+                          key: const Key('dashboard-kpi-net-worth-mom'),
+                          label: netWorthDeltaLabel,
+                          color: (netWorthMomDelta ?? 0) >= 0
+                              ? palette.income
+                              : palette.expense,
+                          icon: (netWorthMomDelta ?? 0) >= 0
+                              ? Icons.north_east_rounded
+                              : Icons.south_east_rounded,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '账户明细',
+                      style: textTheme.bodySmall?.copyWith(fontSize: 12),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: palette.textMuted,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: compassSpace8),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  compassMoney(netWorth, currency: baseCurrency, decimals: 0),
+                  style: TextStyle(
+                    color: netWorthColor,
+                    fontSize: wide ? 30 : 28,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.6,
+                    height: 1.1,
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: compassSpace8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                height: 4,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (assetShare > 0)
+                      Expanded(
+                        flex: math.max(1, (assetShare * 1000).round()),
+                        child: ColoredBox(color: palette.seed),
+                      ),
+                    if (debt > 0)
+                      Expanded(
+                        flex: math.max(
+                          1,
+                          ((1 - assetShare) * 1000).round(),
+                        ),
+                        child: ColoredBox(color: palette.expense),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: compassSpace8),
+            Wrap(
+              spacing: compassSpace16,
+              runSpacing: compassSpace4,
+              children: [
+                Text(
+                  '资产 ${compassMoney(totalAssets, currency: baseCurrency, decimals: 0)}',
+                  style: textTheme.bodySmall?.copyWith(
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+                Text(
+                  '负债 ${compassMoney(debt, currency: baseCurrency, decimals: 0)}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: debt > 0 ? palette.expense : palette.textMuted,
+                    fontFeatures: compassTabularFigures,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-      _DashboardKpiCard(
+    );
+
+    final cashflowMetrics = [
+      _DashboardCashflowMetric(
         key: const Key('dashboard-kpi-income'),
         label: '本月收入',
+        value: compassMoney(monthlyIncome, currency: baseCurrency, decimals: 0),
+        valueColor: monthlyIncome > 0 ? palette.income : palette.textMuted,
         deltaKey: const Key('dashboard-kpi-income-mom'),
         deltaLabel:
             incomeMomRate == null ? null : _formatMomPercent(incomeMomRate!),
@@ -1170,14 +1310,23 @@ class _DashboardKpiStrip extends StatelessWidget {
             : (incomeMomRate! > 0
                 ? palette.income
                 : (incomeMomRate! < 0 ? palette.warning : palette.textMuted)),
-        value: compassMoney(monthlyIncome, currency: baseCurrency, decimals: 0),
-        subtitle: '实际入账',
-        valueColor: monthlyIncome > 0 ? palette.income : palette.textMuted,
+        deltaIcon: incomeMomRate == null
+            ? null
+            : (incomeMomRate! > 0
+                ? Icons.north_east_rounded
+                : (incomeMomRate! < 0
+                    ? Icons.south_east_rounded
+                    : Icons.horizontal_rule_rounded)),
+        fallbackSubtitle: '实际入账',
+        wide: wide,
         onTap: onOpenTransactions,
       ),
-      _DashboardKpiCard(
+      _DashboardCashflowMetric(
         key: const Key('dashboard-kpi-expense'),
         label: '本月支出',
+        value:
+            compassMoney(monthlyExpense, currency: baseCurrency, decimals: 0),
+        valueColor: monthlyExpense > 0 ? palette.expense : palette.textMuted,
         deltaKey: const Key('dashboard-kpi-expense-mom'),
         deltaLabel:
             expenseMomRate == null ? null : _formatMomPercent(expenseMomRate!),
@@ -1186,177 +1335,243 @@ class _DashboardKpiStrip extends StatelessWidget {
             : (expenseMomRate! < 0
                 ? palette.income
                 : (expenseMomRate! > 0 ? palette.expense : palette.textMuted)),
-        value:
-            compassMoney(monthlyExpense, currency: baseCurrency, decimals: 0),
-        subtitle: '消费支出',
-        valueColor: monthlyExpense > 0 ? palette.expense : palette.textMuted,
+        deltaIcon: expenseMomRate == null
+            ? null
+            : (expenseMomRate! > 0
+                ? Icons.north_east_rounded
+                : (expenseMomRate! < 0
+                    ? Icons.south_east_rounded
+                    : Icons.horizontal_rule_rounded)),
+        fallbackSubtitle: '消费支出',
+        wide: wide,
         onTap: onOpenTransactions,
       ),
-      _DashboardKpiCard(
+      _DashboardCashflowMetric(
         key: const Key('dashboard-kpi-net'),
         label: '本月结余',
+        value:
+            '${monthlyNet > 0 ? '+ ' : ''}${compassMoney(monthlyNet, currency: baseCurrency, decimals: 0)}',
+        valueColor: monthlyNet > 0
+            ? palette.income
+            : (monthlyNet < 0 ? palette.expense : palette.textMuted),
         deltaKey: const Key('dashboard-kpi-net-mom'),
         deltaLabel: netDeltaLabel,
         deltaColor: netMomDelta == null
             ? null
             : (netMomDelta! >= 0 ? palette.income : palette.expense),
-        value:
-            '${monthlyNet > 0 ? '+ ' : ''}${compassMoney(monthlyNet, currency: baseCurrency, decimals: 0)}',
-        subtitle: savingsRate == null ? '收支差额' : '结余率 $savingsRate%',
-        valueColor: monthlyNet > 0
-            ? palette.income
-            : (monthlyNet < 0 ? palette.expense : palette.textMuted),
+        deltaIcon: netMomDelta == null
+            ? null
+            : (netMomDelta! >= 0
+                ? Icons.north_east_rounded
+                : Icons.south_east_rounded),
+        fallbackSubtitle: savingsRate == null ? '收支差额' : '结余率 $savingsRate%',
+        wide: wide,
         onTap: onOpenTransactions,
       ),
     ];
 
-    if (wide) {
-      return Row(
+    final cashflowRow = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
-            Expanded(child: cards[i]),
+          for (var i = 0; i < cashflowMetrics.length; i++) ...[
+            if (i > 0)
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: palette.border.withValues(alpha: .72),
+              ),
+            Expanded(child: cashflowMetrics[i]),
           ],
         ],
+      ),
+    );
+
+    if (wide) {
+      return CompassCard(
+        padding: EdgeInsets.zero,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 5, child: netWorthHero),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: palette.border.withValues(alpha: .72),
+              ),
+              Expanded(flex: 6, child: cashflowRow),
+            ],
+          ),
+        ),
       );
     }
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(child: cards[0]),
-            const SizedBox(width: 10),
-            Expanded(child: cards[1]),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: cards[2]),
-            const SizedBox(width: 10),
-            Expanded(child: cards[3]),
-          ],
-        ),
-      ],
+
+    return CompassCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          netWorthHero,
+          compassHairline,
+          cashflowRow,
+        ],
+      ),
     );
   }
 }
 
-class _DashboardKpiCard extends StatelessWidget {
-  const _DashboardKpiCard({
+class _DashboardDeltaTag extends StatelessWidget {
+  const _DashboardDeltaTag({
+    super.key,
+    required this.label,
+    required this.color,
+    this.icon,
+  });
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(compassTagRadius),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 2),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              fontFeatures: compassTabularFigures,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardCashflowMetric extends StatelessWidget {
+  const _DashboardCashflowMetric({
     super.key,
     required this.label,
     required this.value,
-    required this.subtitle,
     required this.valueColor,
+    required this.fallbackSubtitle,
+    required this.wide,
     required this.onTap,
     this.deltaKey,
     this.deltaLabel,
     this.deltaColor,
+    this.deltaIcon,
   });
 
   final String label;
   final String value;
-  final String subtitle;
   final Color valueColor;
+  final String fallbackSubtitle;
+  final bool wide;
   final VoidCallback onTap;
   final Key? deltaKey;
   final String? deltaLabel;
   final Color? deltaColor;
+  final IconData? deltaIcon;
 
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
     final textTheme = Theme.of(context).textTheme;
     final badgeColor = deltaColor ?? palette.textMuted;
-    return CompassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      radius: compassCompactCardRadius,
+    return InkWell(
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall,
-                ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: wide ? compassSpace16 : compassSpace12,
+          vertical: wide ? compassSpace16 : compassSpace12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
               ),
-              if (deltaLabel != null) ...[
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: badgeColor.withValues(alpha: .12),
-                          borderRadius:
-                              BorderRadius.circular(compassPillRadius),
-                        ),
-                        child: Text(
-                          deltaLabel!,
-                          key: deltaKey,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: badgeColor,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: compassTabularFigures,
-                          ),
-                        ),
-                      ),
-                    ),
+            ),
+            const SizedBox(height: compassSpace4),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: valueColor,
+                    fontSize: wide ? 18 : 15,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: compassTabularFigures,
+                    height: 1.2,
                   ),
                 ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                value,
-                style: TextStyle(
-                  color: valueColor,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: compassTabularFigures,
-                  height: 1.15,
-                ),
               ),
             ),
-          ),
-          const SizedBox(height: 4),
-          SizedBox(
-            width: double.infinity,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                subtitle,
-                maxLines: 1,
-                style: textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  fontFeatures: compassTabularFigures,
-                ),
+            const SizedBox(height: compassSpace4),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: deltaLabel != null
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (deltaIcon != null) ...[
+                            Icon(deltaIcon, size: 11, color: badgeColor),
+                            const SizedBox(width: 2),
+                          ],
+                          Text(
+                            deltaLabel!,
+                            key: deltaKey,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: badgeColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: compassTabularFigures,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        fallbackSubtitle,
+                        maxLines: 1,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          fontFeatures: compassTabularFigures,
+                        ),
+                      ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1368,6 +1583,7 @@ class _AttentionRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.badgeLabel,
+    this.badgeIcon,
     this.badgeColor,
     this.badgeInverted = false,
     required this.amount,
@@ -1379,6 +1595,7 @@ class _AttentionRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? badgeLabel;
+  final IconData? badgeIcon;
   final Color? badgeColor;
   final bool badgeInverted;
   final String amount;
@@ -1401,11 +1618,11 @@ class _AttentionRow extends StatelessWidget {
       ),
     );
     final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: compassSpace12),
       child: Row(
         children: [
-          CompassIconBadge(icon: icon, color: color, size: 42),
-          const SizedBox(width: 12),
+          CompassIconBadge(icon: icon, color: color, size: 38),
+          const SizedBox(width: compassSpace12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1417,15 +1634,16 @@ class _AttentionRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (subtitle != null || badgeLabel != null) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: compassSpace4),
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
+                    spacing: compassSpace8,
+                    runSpacing: compassSpace4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (badgeLabel case final badge?)
                         CompassStatusBadge(
                           label: badge,
+                          icon: badgeIcon,
                           color: badgeColor ?? color,
                           inverted: badgeInverted,
                         ),
@@ -1437,7 +1655,7 @@ class _AttentionRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: compassSpace8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 138),
             child: amountLabel,
@@ -1499,14 +1717,14 @@ class _RecentTransactionRow extends StatelessWidget {
     };
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(compassControlRadius),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: compassSpace12),
         child: Row(
           children: [
             CompassIconBadge(icon: icon, color: amountColor, size: 36),
-            const SizedBox(width: 10),
+            const SizedBox(width: compassSpace12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1517,7 +1735,7 @@ class _RecentTransactionRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: compassSpace4),
                   Text(
                     '${date.month}月${date.day}日 · $accountLabel',
                     maxLines: 1,
@@ -1527,7 +1745,7 @@ class _RecentTransactionRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: compassSpace8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 112),
               child: FittedBox(
@@ -1539,7 +1757,7 @@ class _RecentTransactionRow extends StatelessWidget {
                       showPositiveSign: isIncome),
                   style: TextStyle(
                     color: amountColor,
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     fontFeatures: compassTabularFigures,
                   ),
@@ -1660,12 +1878,10 @@ Future<void> _showNotificationHistorySheet(
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: isLiquidGlass
-        ? (isDark
-            ? const Color(0xF20F1F35)
-            : const Color(0xF5F4F9FF))
+        ? (isDark ? const Color(0xF5111822) : const Color(0xF7F6F8FB))
         : palette.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (sheetContext) => SafeArea(
       child: ConstrainedBox(
@@ -1677,16 +1893,21 @@ Future<void> _showNotificationHistorySheet(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
+              padding: const EdgeInsets.fromLTRB(
+                compassSpace16,
+                0,
+                compassSpace8,
+                compassSpace12,
+              ),
               child: Row(
                 children: [
                   Text(
                     '历史通知',
                     style: textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: compassSpace8),
                   CompassStatusBadge(
                     label: '${items.length} 条',
                     color: items.isEmpty ? palette.textMuted : palette.seed,
@@ -1700,9 +1921,15 @@ Future<void> _showNotificationHistorySheet(
                 ],
               ),
             ),
+            compassHairline,
             if (items.isEmpty)
               const Padding(
-                padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
+                padding: EdgeInsets.fromLTRB(
+                  compassSpace16,
+                  compassSpace16,
+                  compassSpace16,
+                  compassSpace24,
+                ),
                 child: CompassEmptyState(
                   icon: Icons.notifications_none_rounded,
                   title: '暂无历史通知',
@@ -1713,9 +1940,14 @@ Future<void> _showNotificationHistorySheet(
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  padding: const EdgeInsets.fromLTRB(
+                    compassSpace16,
+                    compassSpace8,
+                    compassSpace16,
+                    compassSpace24,
+                  ),
                   itemCount: items.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => compassHairline,
                   itemBuilder: (_, index) {
                     final item = items[index];
                     final toneColor = switch (item.tone) {
@@ -1723,25 +1955,14 @@ Future<void> _showNotificationHistorySheet(
                       _NoticeTone.warning => palette.warning,
                       _NoticeTone.info => palette.seed,
                     };
-                    return Container(
+                    final badgeIcon = switch (item.tone) {
+                      _NoticeTone.danger => Icons.error_outline_rounded,
+                      _NoticeTone.warning => Icons.warning_amber_rounded,
+                      _NoticeTone.info => Icons.schedule_rounded,
+                    };
+                    return Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isLiquidGlass
-                            ? (isDark
-                                ? Colors.white.withValues(alpha: .07)
-                                : Colors.white.withValues(alpha: .92))
-                            : palette.surfaceAlt.withValues(alpha: .72),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isLiquidGlass
-                              ? (isDark
-                                  ? Colors.white.withValues(alpha: .12)
-                                  : palette.border.withValues(alpha: .85))
-                              : palette.border,
-                        ),
+                        vertical: compassSpace12,
                       ),
                       child: Row(
                         children: [
@@ -1750,18 +1971,16 @@ Future<void> _showNotificationHistorySheet(
                             color: toneColor,
                             size: 36,
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: compassSpace12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   item.title,
-                                  style: textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  style: textTheme.titleSmall,
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: compassSpace4),
                                 Text(
                                   item.subtitle,
                                   style: textTheme.bodySmall?.copyWith(
@@ -1771,9 +1990,10 @@ Future<void> _showNotificationHistorySheet(
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: compassSpace8),
                           CompassStatusBadge(
                             label: item.badge,
+                            icon: badgeIcon,
                             color: toneColor,
                           ),
                         ],

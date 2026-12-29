@@ -19,15 +19,32 @@ bool? debugOverrideCompassCpuSoftwareWeb;
 bool get compassIsCpuSoftwareWeb =>
     debugOverrideCompassCpuSoftwareWeb ?? isSoftwareRenderer;
 
-const compassPagePadding = EdgeInsets.fromLTRB(20, 16, 20, 28);
-const compassDesktopPagePadding = EdgeInsets.fromLTRB(28, 24, 28, 32);
+// Disciplined 4/8/12/16/24/32/48 spacing scale.
+const compassSpace4 = 4.0;
+const compassSpace8 = 8.0;
+const compassSpace12 = 12.0;
+const compassSpace16 = 16.0;
+const compassSpace24 = 24.0;
+const compassSpace32 = 32.0;
+const compassSpace48 = 48.0;
+
+const compassPagePadding = EdgeInsets.fromLTRB(20, 16, 20, 32);
+const compassDesktopPagePadding = EdgeInsets.fromLTRB(24, 24, 24, 32);
 const compassDesktopMinWidth = 960.0;
 const compassSubpageMaxWidth = 840.0;
-const compassCardRadius = 18.0;
-const compassGlassCardRadius = 24.0;
-const compassCompactCardRadius = 16.0;
-const compassControlRadius = 12.0;
+
+// Component-sized radius hierarchy (no blanket pill-ification).
+const compassCardRadius = 16.0;
+const compassGlassCardRadius = 20.0;
+const compassCompactCardRadius = 12.0;
+const compassControlRadius = 10.0;
+const compassTagRadius = 6.0;
 const compassPillRadius = 999.0;
+
+/// Concentric inner radius derived from outer container radius and inset gap.
+double compassInnerRadius(double outerRadius, double inset) =>
+    math.max(4.0, outerRadius - inset);
+
 const compassHairline = Divider(height: 1, thickness: .7);
 const compassTabularFigures = [FontFeature.tabularFigures()];
 
@@ -131,23 +148,21 @@ class _LiquidGlassAmbientPainter extends CustomPainter {
 
   final bool isDark;
 
-  /// Sculpted iOS-inspired liquid light orbs + silk waves so translucent glass
-  /// cards visibly reveal flowing color and depth underneath.
+  /// Restrained mineral-daylight & frosted-slate tonal shifts — calm,
+  /// trustworthy wealth-ledger atmosphere with zero neon blue-purple glow.
   static const _lightBlooms = <({double dx, double dy, double r, Color color})>[
-    (dx: .08, dy: .05, r: .64, color: Color(0x9E3C9DFF)),
-    (dx: .94, dy: .16, r: .54, color: Color(0x8A8982FF)),
-    (dx: .14, dy: .54, r: .56, color: Color(0x8824D2DA)),
-    (dx: .88, dy: .78, r: .58, color: Color(0x7A4FA8FF)),
-    (dx: .52, dy: .34, r: .38, color: Color(0x70FFFFFF)),
-    (dx: .76, dy: .46, r: .34, color: Color(0x4EFFB8E6)),
+    (dx: .12, dy: .08, r: .60, color: Color(0x369BC0DC)),
+    (dx: .88, dy: .18, r: .54, color: Color(0x2EB2C8D8)),
+    (dx: .18, dy: .64, r: .54, color: Color(0x2AA5CCC8)),
+    (dx: .82, dy: .84, r: .52, color: Color(0x28B8C8D6)),
+    (dx: .50, dy: .36, r: .42, color: Color(0x4CFFFFFF)),
   ];
 
   static const _darkBlooms = <({double dx, double dy, double r, Color color})>[
-    (dx: .10, dy: .06, r: .62, color: Color(0x701B76FF)),
-    (dx: .92, dy: .18, r: .54, color: Color(0x666444E8)),
-    (dx: .16, dy: .58, r: .56, color: Color(0x6010B8CC)),
-    (dx: .86, dy: .84, r: .58, color: Color(0x542E6DF6)),
-    (dx: .54, dy: .34, r: .34, color: Color(0x289AD4FF)),
+    (dx: .12, dy: .08, r: .58, color: Color(0x282E5880)),
+    (dx: .88, dy: .20, r: .52, color: Color(0x222A4A63)),
+    (dx: .18, dy: .62, r: .54, color: Color(0x22245C68)),
+    (dx: .84, dy: .84, r: .52, color: Color(0x1E344D66)),
   ];
 
   @override
@@ -159,7 +174,6 @@ class _LiquidGlassAmbientPainter extends CustomPainter {
       final radius = extent * bloom.r;
       final rect = Rect.fromCircle(center: center, radius: radius);
       final c = bloom.color;
-      // Eased (gaussian-like) falloff hides 8-bit banding through the blur.
       canvas.drawCircle(
         center,
         radius,
@@ -167,92 +181,14 @@ class _LiquidGlassAmbientPainter extends CustomPainter {
           ..shader = RadialGradient(
             colors: [
               c,
-              c.withValues(alpha: c.a * .66),
-              c.withValues(alpha: c.a * .26),
-              c.withValues(alpha: c.a * .07),
+              c.withValues(alpha: c.a * .60),
+              c.withValues(alpha: c.a * .22),
               c.withValues(alpha: 0),
             ],
-            stops: const [0.0, 0.34, 0.64, 0.86, 1.0],
+            stops: const [0.0, 0.36, 0.72, 1.0],
           ).createShader(rect),
       );
     }
-
-    // Flowing curved silk light ribbons (pure vector paths, soft blur) that
-    // sweep diagonally behind cards to make glass translucency immediately vivid.
-    final ribbonBlur = MaskFilter.blur(BlurStyle.normal, extent * .055);
-    final upperRibbon = Path()
-      ..moveTo(-size.width * .12, size.height * .26)
-      ..cubicTo(
-        size.width * .28,
-        size.height * .08,
-        size.width * .62,
-        size.height * .40,
-        size.width * 1.12,
-        size.height * .18,
-      );
-    canvas.drawPath(
-      upperRibbon,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = extent * .11
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = ribbonBlur
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: isDark
-              ? const [
-                  Color(0x001E7BFF),
-                  Color(0x4A2EA8FF),
-                  Color(0x3D8A6BFF),
-                  Color(0x0018C4D8),
-                ]
-              : const [
-                  Color(0x00FFFFFF),
-                  Color(0x66FFFFFF),
-                  Color(0x5264C4FF),
-                  Color(0x00A79BFF),
-                ],
-          stops: const [0.0, 0.32, 0.72, 1.0],
-        ).createShader(Offset.zero & size),
-    );
-
-    final lowerRibbon = Path()
-      ..moveTo(-size.width * .08, size.height * .76)
-      ..cubicTo(
-        size.width * .32,
-        size.height * .56,
-        size.width * .72,
-        size.height * .88,
-        size.width * 1.10,
-        size.height * .64,
-      );
-    canvas.drawPath(
-      lowerRibbon,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = extent * .10
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = ribbonBlur
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: isDark
-              ? const [
-                  Color(0x0010B8CC),
-                  Color(0x4018D0DC),
-                  Color(0x364A7DFF),
-                  Color(0x006444E8),
-                ]
-              : const [
-                  Color(0x004AD6DE),
-                  Color(0x5246D4DE),
-                  Color(0x58FFFFFF),
-                  Color(0x0072A8FF),
-                ],
-          stops: const [0.0, 0.34, 0.68, 1.0],
-        ).createShader(Offset.zero & size),
-    );
   }
 
   @override
@@ -379,8 +315,7 @@ class _CompassGlassHighlightPainter extends CustomPainter {
     canvas.save();
     canvas.clipRRect(rrect);
 
-    // 1. Seamless diagonal volumetric light wash across the full glass face
-    // (no abrupt horizontal top strip on tall cards).
+    // 1. Subtle neutral directional sheen across the glass face.
     canvas.drawRect(
       bounds,
       Paint()
@@ -388,99 +323,35 @@ class _CompassGlassHighlightPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            _light((isDarkRim ? .11 : .18) * k),
+            _light((isDarkRim ? .07 : .12) * k),
             _light(0),
-            _light(0),
-            _light((isDarkRim ? .07 : .10) * k),
+            _light((isDarkRim ? .04 : .05) * k),
           ],
-          stops: const [0.0, 0.34, 0.72, 1.0],
+          stops: const [0.0, 0.45, 1.0],
         ).createShader(bounds),
     );
 
-    // 2. Opposite-corner internal lens refraction bounce (Apple Liquid Glass
-    // focuses light through the curved body onto the far bottom-right bevel).
-    final causticRadius = math.max(size.width, size.height) * .48;
-    final causticCenter = Offset(size.width * .92, size.height * .98);
-    canvas.drawCircle(
-      causticCenter,
-      causticRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            _light((isDarkRim ? .14 : .20) * k),
-            _light((isDarkRim ? .04 : .06) * k),
-            _light(0),
-          ],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(
-          Rect.fromCircle(center: causticCenter, radius: causticRadius),
-        ),
-    );
-
-    // 3. Delicate inner chromatic dispersion edge (subliminal prism refraction:
-    // cool glacial cyan near top-left, pearlescent iris near bottom-right).
-    final prismBounds = bounds.deflate(1.4);
-    canvas.drawRRect(
-      borderRadius.toRRect(prismBounds),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFF9EEBFF)
-                .withValues(alpha: (isDarkRim ? .20 : .26) * k),
-            Colors.transparent,
-            Colors.transparent,
-            const Color(0xFFD5C8FF)
-                .withValues(alpha: (isDarkRim ? .18 : .22) * k),
-          ],
-          stops: const [0.0, 0.28, 0.72, 1.0],
-        ).createShader(prismBounds),
-    );
-
-    // 4. Subtle bottom inner glass-thickness edge in light mode.
-    if (!isDarkRim) {
-      final floorRect = Rect.fromLTWH(0, size.height - 6, size.width, 6);
-      canvas.drawRect(
-        floorRect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [
-              const Color(0xFF0A3054).withValues(alpha: .06 * k),
-              Colors.transparent,
-            ],
-          ).createShader(floorRect),
-      );
-    }
-
     canvas.restore();
 
-    // 5. Signature iOS 26 dual-peak diagonal Fresnel specular rim:
-    // razor-sharp bright catchlights at top-left & bottom-right corners with
-    // quiet translucent mid-edges so the panel reads as curved crystal lens.
+    // 2. Clean neutral Fresnel specular rim (no rainbow/purple tinting).
     final rimK = .55 + .45 * k;
-    final outerBounds = bounds.deflate(0.6);
+    final outerBounds = bounds.deflate(0.55);
     canvas.drawRRect(
       borderRadius.toRRect(outerBounds),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.25
+        ..strokeWidth = 1.05
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            _light(1.0 * rimK),
-            _light(0.36 * rimK),
-            _light(0.11 * rimK),
-            _light(0.14 * rimK),
-            _light(0.42 * rimK),
-            _light(0.86 * rimK),
+            _light(0.92 * rimK),
+            _light(0.28 * rimK),
+            _light(0.10 * rimK),
+            _light(0.24 * rimK),
+            _light(0.62 * rimK),
           ],
-          stops: const [0.0, 0.16, 0.44, 0.58, 0.84, 1.0],
+          stops: const [0.0, 0.22, 0.50, 0.78, 1.0],
         ).createShader(outerBounds),
     );
   }
@@ -541,6 +412,47 @@ class CompassPageHeader extends StatelessWidget {
 
 /// Uniform 38x38 circular top-bar action button so header actions across
 /// Dashboard, Accounts, and Reports share identical size, alignment, and glass
+/// Uniform 38x38 10px-radius header action shell used across top-level screens.
+class CompassHeaderButtonShell extends StatelessWidget {
+  const CompassHeaderButtonShell({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final radius = BorderRadius.circular(compassControlRadius);
+    final shell = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        color: isLiquidGlass
+            ? Colors.white.withValues(alpha: isDark ? .10 : .68)
+            : palette.surfaceAlt.withValues(alpha: .78),
+        border: isLiquidGlass && !compassIsCpuSoftwareWeb
+            ? null
+            : Border.all(color: palette.border.withValues(alpha: .85)),
+      ),
+      child: SizedBox(width: 38, height: 38, child: Center(child: child)),
+    );
+    if (!isLiquidGlass) return shell;
+    return compassGlassOuterShadow(
+      borderRadius: radius,
+      shadowColor: (palette.cardShadowColor ?? Colors.black12)
+          .withValues(alpha: isDark ? .26 : .09),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
+      child: compassGlassHighlight(
+        color: palette.glassHighlightColor,
+        borderRadius: radius,
+        intensity: .65,
+        child: shell,
+      ),
+    );
+  }
+}
+
 /// finish.
 class CompassHeaderIconButton extends StatelessWidget {
   const CompassHeaderIconButton({
@@ -565,7 +477,7 @@ class CompassHeaderIconButton extends StatelessWidget {
     final palette = financePaletteOf(context);
     final isLiquidGlass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(999);
+    final radius = BorderRadius.circular(compassControlRadius);
     final button = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -598,30 +510,30 @@ class CompassHeaderIconButton extends StatelessWidget {
           ),
       ],
     );
-    final circle = DecoratedBox(
+    final shell = DecoratedBox(
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        borderRadius: radius,
         color: isLiquidGlass
-            ? Colors.white.withValues(alpha: isDark ? .12 : .56)
-            : palette.surfaceAlt.withValues(alpha: .72),
+            ? Colors.white.withValues(alpha: isDark ? .10 : .68)
+            : palette.surfaceAlt.withValues(alpha: .78),
         border: isLiquidGlass && !compassIsCpuSoftwareWeb
             ? null
             : Border.all(color: palette.border.withValues(alpha: .85)),
       ),
       child: SizedBox(width: 38, height: 38, child: Center(child: button)),
     );
-    if (!isLiquidGlass) return circle;
+    if (!isLiquidGlass) return shell;
     return compassGlassOuterShadow(
       borderRadius: radius,
       shadowColor: (palette.cardShadowColor ?? Colors.black12)
-          .withValues(alpha: isDark ? .36 : .14),
-      blurRadius: 10,
-      offset: const Offset(0, 3),
+          .withValues(alpha: isDark ? .26 : .09),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
       child: compassGlassHighlight(
         color: palette.glassHighlightColor,
         borderRadius: radius,
-        intensity: .9,
-        child: circle,
+        intensity: .65,
+        child: shell,
       ),
     );
   }
@@ -649,7 +561,7 @@ class CompassCard extends StatelessWidget {
   const CompassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(compassSpace16),
     this.color,
     this.borderColor,
     this.radius = compassCardRadius,
@@ -707,7 +619,7 @@ class CompassCard extends StatelessWidget {
     ];
     final glassShadowColor = isLiquidGlass && !cpuSoftware
         ? palette.cardShadowColor?.withValues(
-            alpha: isDark ? .44 : .16,
+            alpha: isDark ? .26 : .08,
           )
         : null;
     final card = DecoratedBox(
@@ -727,20 +639,20 @@ class CompassCard extends StatelessWidget {
                             palette.cardTint.withValues(alpha: .90),
                           ]
                         : [
-                            const Color(0xFF1D3554).withValues(alpha: .46),
-                            const Color(0xFF0E1F36).withValues(alpha: .36),
-                            const Color(0xFF162C47).withValues(alpha: .44),
+                            const Color(0xFF1D2938).withValues(alpha: .72),
+                            const Color(0xFF141E2B).withValues(alpha: .64),
+                            const Color(0xFF182433).withValues(alpha: .68),
                           ])
                     : (cpuSoftware
                         ? [
-                            Colors.white.withValues(alpha: .88),
-                            const Color(0xFFF3F9FF).withValues(alpha: .84),
-                            Colors.white.withValues(alpha: .86),
+                            Colors.white.withValues(alpha: .92),
+                            const Color(0xFFF6F9FC).withValues(alpha: .88),
+                            Colors.white.withValues(alpha: .90),
                           ]
                         : [
-                            Colors.white.withValues(alpha: .60),
-                            const Color(0xFFF4FAFF).withValues(alpha: .44),
-                            Colors.white.withValues(alpha: .54),
+                            Colors.white.withValues(alpha: .76),
+                            const Color(0xFFF7FAFC).withValues(alpha: .64),
+                            Colors.white.withValues(alpha: .72),
                           ]),
               )
             : null,
@@ -779,8 +691,8 @@ class CompassCard extends StatelessWidget {
         return compassGlassOuterShadow(
           borderRadius: borderRadius,
           shadowColor: glassShadowColor,
-          blurRadius: 16,
-          offset: const Offset(0, 6),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
           child: blurred,
         );
       }
@@ -796,8 +708,8 @@ class CompassCard extends StatelessWidget {
       return compassGlassOuterShadow(
         borderRadius: borderRadius,
         shadowColor: glassShadowColor,
-        blurRadius: 14,
-        offset: const Offset(0, 5),
+        blurRadius: 10,
+        offset: const Offset(0, 3),
         child: highlightedCard,
       );
     }
@@ -921,35 +833,49 @@ class CompassIconBadge extends StatelessWidget {
     super.key,
     required this.icon,
     this.color,
-    this.size = 46,
+    this.size = 40,
     this.outlined = false,
+    this.tinted = false,
   });
 
   final IconData icon;
   final Color? color;
   final double size;
   final bool outlined;
+  final bool tinted;
 
   @override
   Widget build(BuildContext context) {
-    final resolvedColor = color ?? financePaletteOf(context).seed;
+    final palette = financePaletteOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final resolvedColor = color ?? palette.textPrimary;
+    final cornerRadius = size >= 40 ? 10.0 : 8.0;
+    final iconDimension = size >= 34 && size <= 44 ? 20.0 : size * .52;
+    final fillColor = outlined
+        ? Colors.transparent
+        : tinted
+            ? resolvedColor.withValues(alpha: isDark ? .14 : .09)
+            : isLiquidGlass
+                ? Colors.white.withValues(alpha: isDark ? .07 : .56)
+                : palette.surfaceAlt.withValues(alpha: isDark ? .68 : .85);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: outlined
-            ? Colors.transparent
-            : resolvedColor.withValues(alpha: .16),
-        shape: BoxShape.circle,
-        border: outlined
-            ? Border.all(
-                color: resolvedColor.withValues(alpha: .72),
-                width: 1,
-              )
-            : null,
+        color: fillColor,
+        borderRadius: BorderRadius.circular(cornerRadius),
+        border: Border.all(
+          color: outlined
+              ? resolvedColor.withValues(alpha: .55)
+              : tinted
+                  ? resolvedColor.withValues(alpha: isDark ? .24 : .16)
+                  : palette.border.withValues(alpha: isDark ? .55 : .75),
+          width: 0.75,
+        ),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: resolvedColor, size: size * .52),
+      child: Icon(icon, color: resolvedColor, size: iconDimension),
     );
   }
 }
@@ -1017,17 +943,21 @@ class CompassActionBubble extends StatelessWidget {
                     ? const []
                     : [
                         BoxShadow(
-                          color: resolvedColor.withValues(alpha: .32),
-                          blurRadius: 18,
-                          spreadRadius: -3,
-                          offset: const Offset(0, 7),
+                          color: Colors.black.withValues(
+                            alpha:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? .34
+                                    : .14,
+                          ),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
                       ],
               ),
               child: compassGlassHighlight(
                 color: palette.glassHighlightColor,
                 borderRadius: BorderRadius.circular(size / 2),
-                intensity: .7,
+                intensity: .45,
                 child: fab,
               ),
             )
@@ -1046,7 +976,7 @@ class CompassSettingsRow extends StatelessWidget {
     this.value,
     this.color,
     this.trailing,
-    this.iconSize = 25,
+    this.iconSize = 20,
   });
 
   final IconData icon;
@@ -1060,31 +990,32 @@ class CompassSettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
     final muted = Theme.of(context).textTheme.bodySmall?.color;
-    final resolvedColor = color ?? financePaletteOf(context).seed;
+    final resolvedColor = color ?? palette.textMuted;
     final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 13),
+      padding: const EdgeInsets.symmetric(vertical: compassSpace12),
       child: Row(
         children: [
           SizedBox(
-            width: 38,
+            width: 28,
             child: Icon(icon, color: resolvedColor, size: iconSize),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: compassSpace12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: Theme.of(context).textTheme.titleMedium),
                 if (subtitle != null) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: compassSpace4),
                   Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
                 ],
               ],
             ),
           ),
           if (value != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: compassSpace8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 116),
               child: Text(
@@ -1098,8 +1029,8 @@ class CompassSettingsRow extends StatelessWidget {
           ],
           if (trailing != null) trailing!,
           if (onTap != null) ...[
-            const SizedBox(width: 5),
-            Icon(Icons.chevron_right_rounded, color: muted, size: 24),
+            const SizedBox(width: compassSpace4),
+            Icon(Icons.chevron_right_rounded, color: muted, size: 20),
           ],
         ],
       ),
@@ -1124,11 +1055,13 @@ class CompassSegmentedControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final innerRadius = compassInnerRadius(compassControlRadius, 3);
     return Container(
-      height: 44,
-      padding: const EdgeInsets.all(2),
+      height: 40,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        color: palette.surfaceAlt.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(compassControlRadius),
         border: Border.all(color: palette.border),
       ),
       child: Row(
@@ -1136,26 +1069,23 @@ class CompassSegmentedControl extends StatelessWidget {
           final selected = index == selectedIndex;
           return Expanded(
             child: InkWell(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(innerRadius),
               onTap: () => onChanged(index),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 160),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected
-                      ? palette.selectedSurface ??
-                          palette.seed.withValues(alpha: .22)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(22),
+                  color: selected ? palette.surface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(innerRadius),
                   border: selected
-                      ? Border.all(
-                          color: palette.seed.withValues(alpha: .32),
-                        )
+                      ? Border.all(color: palette.border)
                       : null,
                 ),
                 child: Text(
                   labels[index],
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w400,
                         color:
                             selected ? palette.textPrimary : palette.textMuted,
                       ),
@@ -1177,7 +1107,7 @@ class CompassPrimaryButton extends StatelessWidget {
     this.icon,
     this.outlined = false,
     this.color,
-    this.height = 54,
+    this.height = 48,
   });
 
   final String label;
@@ -1197,22 +1127,26 @@ class CompassPrimaryButton extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+        if (icon != null) ...[
+          Icon(icon, size: 18),
+          const SizedBox(width: compassSpace8),
+        ],
         Flexible(
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ),
       ],
     );
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final darkForeground = financeForegroundOn(resolvedColor) == Colors.black;
     final isLiquidGlass = palette.glassHighlightColor != null;
     final glossy = !outlined && isLiquidGlass && onPressed != null;
     final glassOutlined = outlined && isLiquidGlass && onPressed != null;
-    final radius = BorderRadius.circular(isLiquidGlass ? height / 2 : 12);
+    // Architectural 10px button geometry across all themes (no forced capsules).
+    final radius = BorderRadius.circular(compassControlRadius);
     final button = outlined
         ? OutlinedButton(
             onPressed: onPressed,
@@ -1222,7 +1156,7 @@ class CompassPrimaryButton extends StatelessWidget {
               backgroundColor: Colors.transparent,
               side: glassOutlined
                   ? BorderSide.none
-                  : BorderSide(color: outlineColor),
+                  : BorderSide(color: palette.border),
               shape: RoundedRectangleBorder(borderRadius: radius),
             ),
             child: child,
@@ -1230,12 +1164,10 @@ class CompassPrimaryButton extends StatelessWidget {
         : FilledButton(
             onPressed: onPressed,
             style: FilledButton.styleFrom(
-              // Glossy mode paints the liquid fill underneath, so the
-              // button itself only contributes ink, focus and semantics.
               backgroundColor: glossy ? Colors.transparent : resolvedColor,
               foregroundColor: financeForegroundOn(resolvedColor),
-              shadowColor: glossy ? Colors.transparent : null,
-              elevation: glossy ? 0 : null,
+              shadowColor: Colors.transparent,
+              elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: radius),
             ),
             child: child,
@@ -1247,73 +1179,39 @@ class CompassPrimaryButton extends StatelessWidget {
           ? DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: radius,
-                // Apple tinted Liquid Glass capsule: luminous top catchlight,
-                // saturated refractive body, subtle lighter bottom bounce.
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: isDark || darkForeground
-                      ? [
-                          Color.lerp(resolvedColor, Colors.white, .20)!,
-                          resolvedColor,
-                          Color.lerp(resolvedColor, palette.accent, .18)!,
-                        ]
-                      : [
-                          Color.lerp(resolvedColor, Colors.white, .16)!,
-                          resolvedColor,
-                          Color.lerp(resolvedColor, const Color(0xFF0052B4), .14)!,
-                        ],
-                  stops: const [0.0, 0.52, 1.0],
-                ),
+                color: resolvedColor,
                 boxShadow: compassIsCpuSoftwareWeb
                     ? const []
                     : [
                         BoxShadow(
-                          color: resolvedColor.withValues(alpha: .36),
-                          blurRadius: 18,
-                          spreadRadius: -4,
-                          offset: const Offset(0, 7),
+                          color: Colors.black
+                              .withValues(alpha: isDark ? .24 : .08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
                       ],
               ),
               child: compassGlassHighlight(
                 color: palette.glassHighlightColor,
                 borderRadius: radius,
-                intensity: .42,
+                intensity: .24,
                 child: button,
               ),
             )
           : glassOutlined
-              ? compassGlassOuterShadow(
-                  borderRadius: radius,
-                  shadowColor: (palette.cardShadowColor ?? Colors.black12)
-                      .withValues(alpha: isDark ? .30 : .10),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: isDark
-                            ? [
-                                Colors.white.withValues(alpha: .14),
-                                Colors.white.withValues(alpha: .07),
-                              ]
-                            : [
-                                Colors.white.withValues(alpha: .64),
-                                Colors.white.withValues(alpha: .40),
-                              ],
-                      ),
-                    ),
-                    child: compassGlassHighlight(
-                      color: palette.glassHighlightColor,
-                      borderRadius: radius,
-                      intensity: .85,
-                      child: button,
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: .08)
+                        : Colors.white.withValues(alpha: .70),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: .16)
+                          : palette.border,
                     ),
                   ),
+                  child: button,
                 )
               : button,
     );
@@ -1339,51 +1237,24 @@ class CompassStatusBadge extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = inverted ? financeForegroundOn(color) : color;
     final palette = financePaletteOf(context);
-    // Liquid Glass: frosted capsule with a faint tint and specular lip.
     final frosted = !inverted && palette.glassHighlightColor != null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color:
-            frosted ? null : (inverted ? color : color.withValues(alpha: .11)),
-        gradient: frosted
-            ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? [
-                        Color.alphaBlend(
-                          color.withValues(alpha: .14),
-                          palette.surfaceAlt.withValues(alpha: .88),
-                        ),
-                        Color.alphaBlend(
-                          color.withValues(alpha: .18),
-                          palette.surface.withValues(alpha: .78),
-                        ),
-                      ]
-                    : [
-                        Color.alphaBlend(
-                          color.withValues(alpha: .07),
-                          Colors.white.withValues(alpha: .82),
-                        ),
-                        Color.alphaBlend(
-                          color.withValues(alpha: .13),
-                          Colors.white.withValues(alpha: .58),
-                        ),
-                      ],
+        color: frosted
+            ? Color.alphaBlend(
+                color.withValues(alpha: isDark ? .14 : .09),
+                isDark
+                    ? palette.surfaceAlt.withValues(alpha: .88)
+                    : Colors.white.withValues(alpha: .78),
               )
-            : null,
-        borderRadius: BorderRadius.circular(999),
+            : (inverted ? color : color.withValues(alpha: .10)),
+        borderRadius: BorderRadius.circular(compassTagRadius),
         border: inverted
             ? null
             : Border.all(
-                color: frosted
-                    ? Color.alphaBlend(
-                        color.withValues(alpha: .18),
-                        Colors.white.withValues(alpha: isDark ? .20 : .86),
-                      )
-                    : color.withValues(alpha: .28),
-                width: .7,
+                color: color.withValues(alpha: isDark ? .34 : .26),
+                width: 0.75,
               ),
       ),
       child: Row(

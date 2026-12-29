@@ -372,8 +372,12 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
     final header = CompassPageHeader(
       title: '报表',
       actions: [
-        const AiChatEntryButton(),
-        IconButton(
+        const CompassHeaderButtonShell(
+          child: AiChatEntryButton(compact: true),
+        ),
+        const SizedBox(width: compassSpace8),
+        CompassHeaderIconButton(
+          icon: Icons.ios_share_rounded,
           tooltip: '分享所选期间报表',
           onPressed: () => SharePlus.instance.share(
             ShareParams(
@@ -381,7 +385,6 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
               subject: 'Finance Compass $rangeLabel 报表',
             ),
           ),
-          icon: const Icon(Icons.ios_share_rounded),
         ),
       ],
     );
@@ -583,18 +586,15 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
                 const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: compassSpace12,
+                    vertical: compassSpace8,
+                  ),
                   decoration: BoxDecoration(
                     color: financePaletteOf(context)
                         .surfaceAlt
-                        .withValues(alpha: .65),
+                        .withValues(alpha: .58),
                     borderRadius: BorderRadius.circular(compassControlRadius),
-                    border: Border.all(
-                      color: financePaletteOf(context)
-                          .border
-                          .withValues(alpha: .8),
-                    ),
                   ),
                   child: Text(
                     [
@@ -894,14 +894,15 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
       final monthRangePill = Material(
         key: const Key('reports-custom-range-pill'),
         color: isLiquidGlass
-            ? Colors.white.withValues(alpha: isDark ? .10 : .50)
+            ? Colors.white.withValues(alpha: isDark ? .09 : .64)
             : palette.surfaceAlt.withValues(alpha: .82),
-        shape: StadiumBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
           side: BorderSide(
             color: range == _ReportOverviewRange.custom
                 ? palette.seed.withValues(alpha: .65)
                 : (isLiquidGlass
-                    ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+                    ? Colors.white.withValues(alpha: isDark ? .18 : .76)
                     : palette.border),
           ),
         ),
@@ -909,7 +910,10 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
         child: InkWell(
           onTap: () => _pickCustomMonthRange(now),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: compassSpace12,
+              vertical: 6,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -928,13 +932,13 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: palette.textPrimary,
                       fontFeatures: compassTabularFigures,
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: compassSpace4),
                 Icon(
                   Icons.expand_more_rounded,
                   size: 16,
@@ -1813,8 +1817,10 @@ class _ReportRangeBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeBg = palette.primaryAction ?? palette.seed;
     final activeFg = financeForegroundOn(activeBg);
-    final trackRadius = BorderRadius.circular(isLiquidGlass ? 999 : 12);
-    final pillRadius = BorderRadius.circular(isLiquidGlass ? 999 : 9);
+    final trackRadius = BorderRadius.circular(compassControlRadius);
+    final pillRadius = BorderRadius.circular(
+      compassInnerRadius(compassControlRadius, 3),
+    );
     const items = [
       (
         value: _ReportOverviewRange.yearToDate,
@@ -1838,16 +1844,18 @@ class _ReportRangeBar extends StatelessWidget {
       ),
     ];
     final track = Container(
-      height: isLiquidGlass ? 40 : 36,
+      height: 38,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: isLiquidGlass
-            ? Colors.white.withValues(alpha: isDark ? .10 : .46)
+            ? Colors.white.withValues(alpha: isDark ? .09 : .62)
             : palette.surfaceAlt.withValues(alpha: .78),
         borderRadius: trackRadius,
-        border: isLiquidGlass && !compassIsCpuSoftwareWeb
-            ? null
-            : Border.all(color: palette.border.withValues(alpha: .75)),
+        border: Border.all(
+          color: isLiquidGlass
+              ? Colors.white.withValues(alpha: isDark ? .16 : .74)
+              : palette.border.withValues(alpha: .75),
+        ),
       ),
       child: Row(
         children: [
@@ -1859,35 +1867,13 @@ class _ReportRangeBar extends StatelessWidget {
                 borderRadius: pillRadius,
                 child: () {
                   final active = item.value == selected;
-                  final pill = AnimatedContainer(
+                  return AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: active && !isLiquidGlass ? activeBg : null,
-                      gradient: active && isLiquidGlass
-                          ? LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color.lerp(activeBg, Colors.white, .16)!,
-                                activeBg,
-                                Color.lerp(activeBg, Colors.black, .10)!,
-                              ],
-                            )
-                          : null,
+                      color: active ? activeBg : Colors.transparent,
                       borderRadius: pillRadius,
-                      boxShadow:
-                          active && isLiquidGlass && !compassIsCpuSoftwareWeb
-                              ? [
-                                  BoxShadow(
-                                    color: activeBg.withValues(alpha: .36),
-                                    blurRadius: 10,
-                                    spreadRadius: -2,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ]
-                              : const [],
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1899,25 +1885,17 @@ class _ReportRangeBar extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight:
-                                active ? FontWeight.w700 : FontWeight.w500,
+                                active ? FontWeight.w600 : FontWeight.w500,
                             color: active
                                 ? activeFg
                                 : (isLiquidGlass
-                                    ? palette.textPrimary.withValues(alpha: .78)
+                                    ? palette.textPrimary.withValues(alpha: .76)
                                     : palette.textMuted),
                           ),
                         ),
                       ),
                     ),
                   );
-                  return active && isLiquidGlass
-                      ? compassGlassHighlight(
-                          color: palette.glassHighlightColor,
-                          borderRadius: pillRadius,
-                          intensity: .42,
-                          child: pill,
-                        )
-                      : pill;
                 }(),
               ),
             ),
@@ -1928,15 +1906,10 @@ class _ReportRangeBar extends StatelessWidget {
     return compassGlassOuterShadow(
       borderRadius: trackRadius,
       shadowColor: (palette.cardShadowColor ?? Colors.black12)
-          .withValues(alpha: isDark ? .32 : .12),
-      blurRadius: 12,
-      offset: const Offset(0, 4),
-      child: compassGlassHighlight(
-        color: palette.glassHighlightColor,
-        borderRadius: trackRadius,
-        intensity: .55,
-        child: track,
-      ),
+          .withValues(alpha: isDark ? .24 : .08),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
+      child: track,
     );
   }
 }

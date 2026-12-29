@@ -97,9 +97,10 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
                       ),
                       const SizedBox(height: 12),
                       CompassCard(
+                        radius: compassCompactCardRadius,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
+                          horizontal: compassSpace12,
+                          vertical: compassSpace4,
                         ),
                         child: TextField(
                           controller: searchController,
@@ -162,15 +163,11 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
                             title: '支出',
                             count: expense.length,
                             color: palette.expense,
-                            rows: expense
-                                .map(
-                                  (item) => _CategoryPresentation.fromCategory(
-                                    item,
-                                    repository,
-                                    fallbackColor: palette.expense,
-                                  ),
-                                )
-                                .toList(),
+                            rows: _buildHierarchicalRows(
+                              expense,
+                              repository,
+                              fallbackColor: palette.expense,
+                            ),
                             onEdit: (row) {
                               if (row.source != null) {
                                 _showCategoryDialog(context, row.source!);
@@ -183,15 +180,11 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
                             title: '收入',
                             count: income.length,
                             color: palette.income,
-                            rows: income
-                                .map(
-                                  (item) => _CategoryPresentation.fromCategory(
-                                    item,
-                                    repository,
-                                    fallbackColor: palette.income,
-                                  ),
-                                )
-                                .toList(),
+                            rows: _buildHierarchicalRows(
+                              income,
+                              repository,
+                              fallbackColor: palette.income,
+                            ),
                             onEdit: (row) {
                               if (row.source != null) {
                                 _showCategoryDialog(context, row.source!);
@@ -204,15 +197,11 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
                             title: '投资',
                             count: investment.length,
                             color: palette.seed,
-                            rows: investment
-                                .map(
-                                  (item) => _CategoryPresentation.fromCategory(
-                                    item,
-                                    repository,
-                                    fallbackColor: palette.seed,
-                                  ),
-                                )
-                                .toList(),
+                            rows: _buildHierarchicalRows(
+                              investment,
+                              repository,
+                              fallbackColor: palette.seed,
+                            ),
                             onEdit: (row) {
                               if (row.source != null) {
                                 _showCategoryDialog(context, row.source!);
@@ -225,15 +214,11 @@ class _CategoryManageScreenState extends ConsumerState<CategoryManageScreen> {
                             title: '转账',
                             count: transfer.length,
                             color: palette.seed,
-                            rows: transfer
-                                .map(
-                                  (item) => _CategoryPresentation.fromCategory(
-                                    item,
-                                    repository,
-                                    fallbackColor: palette.seed,
-                                  ),
-                                )
-                                .toList(),
+                            rows: _buildHierarchicalRows(
+                              transfer,
+                              repository,
+                              fallbackColor: palette.seed,
+                            ),
                             onEdit: (row) {
                               if (row.source != null) {
                                 _showCategoryDialog(context, row.source!);
@@ -336,18 +321,20 @@ class _TypeTabBar extends StatelessWidget {
             if (index > 0) const SizedBox(width: 8),
             () {
               final active = selected == values[index];
+              final chipRadius = BorderRadius.circular(8);
               final pill = Material(
                 color: active
                     ? activeBg
                     : (isLiquidGlass
-                        ? Colors.white.withValues(alpha: isDark ? .10 : .50)
+                        ? Colors.white.withValues(alpha: isDark ? .09 : .58)
                         : palette.surfaceAlt.withValues(alpha: .82)),
-                shape: StadiumBorder(
+                shape: RoundedRectangleBorder(
+                  borderRadius: chipRadius,
                   side: BorderSide(
                     color: active
                         ? Colors.transparent
                         : (isLiquidGlass
-                            ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+                            ? Colors.white.withValues(alpha: isDark ? .18 : .76)
                             : palette.border),
                   ),
                 ),
@@ -356,14 +343,14 @@ class _TypeTabBar extends StatelessWidget {
                   onTap: () => onChanged(values[index]),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                      horizontal: compassSpace12,
                       vertical: 7,
                     ),
                     child: Text(
                       '${labels[index]} ${counts[values[index]] ?? 0}',
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                         color: active ? activeFg : palette.textPrimary,
                         fontFeatures: compassTabularFigures,
                       ),
@@ -371,14 +358,6 @@ class _TypeTabBar extends StatelessWidget {
                   ),
                 ),
               );
-              if (active && isLiquidGlass) {
-                return compassGlassHighlight(
-                  color: palette.glassHighlightColor,
-                  borderRadius: BorderRadius.circular(999),
-                  intensity: .42,
-                  child: pill,
-                );
-              }
               return pill;
             }(),
           ],
@@ -483,37 +462,109 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final indent = row.depth > 0 ? compassSpace24 * row.depth : 0.0;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(compassControlRadius),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
+        padding: EdgeInsets.fromLTRB(
+          indent,
+          compassSpace12,
+          2,
+          compassSpace12,
+        ),
         child: Row(
           children: [
-            CompassIconBadge(icon: row.icon, color: row.color, size: 38),
-            const SizedBox(width: 14),
+            if (row.depth > 0) ...[
+              Icon(
+                Icons.subdirectory_arrow_right_rounded,
+                size: 16,
+                color: palette.textMuted,
+              ),
+              const SizedBox(width: compassSpace8),
+            ],
+            CompassIconBadge(
+              icon: row.icon,
+              color: row.color,
+              size: row.depth > 0 ? 34 : 38,
+            ),
+            const SizedBox(width: compassSpace12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     row.name,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: row.depth > 0
+                        ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            )
+                        : Theme.of(context).textTheme.titleMedium,
                   ),
-                  if (row.subtitle.isNotEmpty)
+                  if (row.subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 2),
                     Text(
                       row.subtitle,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                  ],
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: palette.textMuted),
+            Icon(Icons.chevron_right_rounded,
+                size: 20, color: palette.textMuted),
           ],
         ),
       ),
     );
   }
+}
+
+List<_CategoryPresentation> _buildHierarchicalRows(
+  List<Category> items,
+  FinanceRepository repository, {
+  required Color fallbackColor,
+}) {
+  final ids = {for (final item in items) item.id};
+  final childrenByParent = <String, List<Category>>{};
+  final roots = <Category>[];
+  for (final item in items) {
+    final parentId = item.parentId;
+    if (parentId != null && ids.contains(parentId) && parentId != item.id) {
+      childrenByParent.putIfAbsent(parentId, () => []).add(item);
+    } else {
+      roots.add(item);
+    }
+  }
+  final result = <_CategoryPresentation>[];
+  final visited = <String>{};
+  void visit(Category item, int depth) {
+    if (!visited.add(item.id)) return;
+    result.add(
+      _CategoryPresentation.fromCategory(
+        item,
+        repository,
+        fallbackColor: fallbackColor,
+        depth: depth,
+      ),
+    );
+    final children = childrenByParent[item.id];
+    if (children != null) {
+      for (final child in children) {
+        visit(child, depth + 1);
+      }
+    }
+  }
+
+  for (final root in roots) {
+    visit(root, 0);
+  }
+  for (final item in items) {
+    if (!visited.contains(item.id)) {
+      visit(item, 0);
+    }
+  }
+  return result;
 }
 
 class _CategoryPresentation {
@@ -522,18 +573,21 @@ class _CategoryPresentation {
     required this.subtitle,
     required this.icon,
     required this.color,
+    this.depth = 0,
     this.source,
   });
   final String name;
   final String subtitle;
   final IconData icon;
   final Color color;
+  final int depth;
   final Category? source;
 
   factory _CategoryPresentation.fromCategory(
     Category category,
     FinanceRepository repository, {
     required Color fallbackColor,
+    int depth = 0,
   }) {
     final count = repository.transactions
         .where((item) => item.categoryId == category.id)
@@ -545,6 +599,7 @@ class _CategoryPresentation {
       color: category.colorValue != null
           ? Color(category.colorValue!)
           : fallbackColor,
+      depth: depth,
       source: category,
     );
   }

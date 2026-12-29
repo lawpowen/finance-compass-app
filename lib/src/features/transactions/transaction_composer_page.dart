@@ -188,32 +188,37 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
         backgroundColor: Colors.transparent,
         bottomNavigationBar: CompassStickyFooter(
           key: const Key('composer-sticky-footer'),
-          padding: EdgeInsets.fromLTRB(sidePadding, 10, sidePadding, 12),
+          padding: EdgeInsets.fromLTRB(
+            sidePadding,
+            compassSpace12,
+            sidePadding,
+            compassSpace12,
+          ),
           child: Row(
             children: [
               if (widget.editExisting) ...[
                 OutlinedButton.icon(
                   onPressed: _savingAnother ? null : _confirmDelete,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
                   label: const Text('删除交易'),
                   style: OutlinedButton.styleFrom(
                     backgroundColor: palette.glassHighlightColor != null
-                        ? palette.expense.withValues(alpha: .10)
+                        ? palette.expense.withValues(alpha: .08)
                         : null,
                     foregroundColor: palette.expense,
                     side: BorderSide(
-                      color: palette.expense.withValues(alpha: .55),
+                      color: palette.expense.withValues(alpha: .50),
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        palette.glassHighlightColor != null ? 999 : 14,
-                      ),
+                      borderRadius: BorderRadius.circular(compassControlRadius),
                     ),
                     minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: compassSpace16,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: compassSpace12),
               ] else if (!widget.isPresetDefinition &&
                   widget.onSaveAndContinue != null) ...[
                 OutlinedButton.icon(
@@ -232,31 +237,31 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                         ? Colors.white.withValues(
                             alpha: Theme.of(context).brightness ==
                                     Brightness.dark
-                                ? .10
-                                : .56,
+                                ? .08
+                                : .64,
                           )
-                        : palette.surfaceAlt.withValues(alpha: .65),
+                        : palette.surfaceAlt.withValues(alpha: .72),
                     foregroundColor: palette.textPrimary,
                     side: BorderSide(
                       color: palette.glassHighlightColor != null
                           ? Colors.white.withValues(
                               alpha: Theme.of(context).brightness ==
                                       Brightness.dark
-                                  ? .24
-                                  : .82,
+                                  ? .18
+                                  : .76,
                             )
                           : palette.border,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        palette.glassHighlightColor != null ? 999 : 14,
-                      ),
+                      borderRadius: BorderRadius.circular(compassControlRadius),
                     ),
                     minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: compassSpace16,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: compassSpace12),
               ],
               Expanded(
                 child: SizedBox(
@@ -357,7 +362,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                 _updateTransferEstimate(force: true);
                               },
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: compassSpace12),
 
                       // Proposal C: Always-2-Column Compact Live Impact Banner
                       if (!widget.isPresetDefinition && account != null) ...[
@@ -385,13 +390,13 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                 widget.editExisting ? widget.draft : null,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: compassSpace12),
                       ],
 
                       // Proposal A Card 1: Clean Borderless Hero Amount Card
                       CompassCard(
                         key: const Key('composer-amount-card'),
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        padding: const EdgeInsets.all(compassSpace16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -407,7 +412,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                   ),
                                 ),
                                 if (status == TransactionStatus.planned) ...[
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: compassSpace8),
                                   Flexible(
                                     child: Text(
                                       '不计入账户余额',
@@ -437,20 +442,22 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                     backgroundColor:
                                         palette.surfaceAlt.withValues(alpha: .6),
                                     side: BorderSide(color: palette.border),
-                                    shape: const StadiumBorder(),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 6,
                                     ),
                                     textStyle: textTheme.labelMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                   label: Text(_sourceCurrency),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: compassSpace12),
                             FinanceAmountField(
                               controller: amountController,
                               readOnly: _unallocatedSplit != null &&
@@ -461,14 +468,14 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                   : '金额',
                               showTitle: true,
                               titleStyle: textTheme.bodySmall?.copyWith(
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 color: palette.textMuted,
                               ),
-                              titlePadding: const EdgeInsets.only(bottom: 2),
+                              titlePadding: const EdgeInsets.only(bottom: 4),
                               style: TextStyle(
                                 color: amountAccentColor,
-                                fontSize: 38,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 36,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: -0.6,
                                 height: 1.1,
                                 fontFeatures: compassTabularFigures,
@@ -479,15 +486,15 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                 hintText: '0.00',
                                 hintStyle: TextStyle(
                                   color: palette.textMuted.withValues(alpha: .38),
-                                  fontSize: 38,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w600,
                                   fontFeatures: compassTabularFigures,
                                 ),
                                 prefixText: '$_sourceCurrency ',
                                 prefixStyle: TextStyle(
                                   color: palette.textMuted,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
                                   fontFeatures: compassTabularFigures,
                                 ),
                                 isDense: true,
@@ -580,7 +587,9 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                       backgroundColor: palette.surfaceAlt
                                           .withValues(alpha: .6),
                                       side: BorderSide(color: palette.border),
-                                      shape: const StadiumBorder(),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
                                         vertical: 6,
@@ -688,12 +697,12 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: compassSpace12),
 
                       // Proposal A Card 2: Account Tiles + 4x2 Category Grid + Inline Details
                       CompassCard(
                         key: const Key('composer-details-card'),
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(compassSpace16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1826,54 +1835,37 @@ class _TypeTabs extends StatelessWidget {
           TransactionType.adjustment =>
             palette.primaryAction ?? palette.seed,
         };
-    final trackRadius = BorderRadius.circular(isLiquidGlass ? 999 : 13);
-    final pillRadius = BorderRadius.circular(isLiquidGlass ? 999 : 10);
+    final trackRadius = BorderRadius.circular(compassControlRadius);
+    final pillRadius = BorderRadius.circular(
+      compassInnerRadius(compassControlRadius, 3),
+    );
     final track = Container(
-      height: isLiquidGlass ? 42 : 38,
+      height: 40,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: isLiquidGlass
             ? (isDark
-                ? Colors.white.withValues(alpha: .10)
-                : Colors.white.withValues(alpha: .46))
+                ? Colors.white.withValues(alpha: .09)
+                : Colors.white.withValues(alpha: .62))
             : palette.surfaceAlt.withValues(alpha: .78),
         borderRadius: trackRadius,
-        border: isLiquidGlass && !compassIsCpuSoftwareWeb
-            ? null
-            : Border.all(color: palette.border.withValues(alpha: .75)),
+        border: Border.all(
+          color: isLiquidGlass
+              ? Colors.white.withValues(alpha: isDark ? .16 : .72)
+              : palette.border.withValues(alpha: .75),
+        ),
       ),
       child: Row(
         children: List.generate(values.length, (index) {
           final active = values[index] == selected;
           final fillColor = activeColorFor(values[index]);
           final pillBody = AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: const Duration(milliseconds: 160),
             curve: Curves.easeOutCubic,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: active && !isLiquidGlass ? fillColor : null,
-              gradient: active && isLiquidGlass
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.lerp(fillColor, Colors.white, .16)!,
-                        fillColor,
-                        Color.lerp(fillColor, Colors.black, .10)!,
-                      ],
-                    )
-                  : null,
+              color: active ? fillColor : Colors.transparent,
               borderRadius: pillRadius,
-              boxShadow: active && isLiquidGlass && !compassIsCpuSoftwareWeb
-                  ? [
-                      BoxShadow(
-                        color: fillColor.withValues(alpha: .36),
-                        blurRadius: 10,
-                        spreadRadius: -2,
-                        offset: const Offset(0, 3),
-                      ),
-                    ]
-                  : const [],
             ),
             child: Text(
               labels[index],
@@ -1882,9 +1874,9 @@ class _TypeTabs extends StatelessWidget {
                 color: active
                     ? financeForegroundOn(fillColor)
                     : (isLiquidGlass
-                        ? palette.textPrimary.withValues(alpha: .78)
+                        ? palette.textPrimary.withValues(alpha: .76)
                         : palette.textMuted),
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
           );
@@ -1892,14 +1884,7 @@ class _TypeTabs extends StatelessWidget {
             child: InkWell(
               onTap: onChanged == null ? null : () => onChanged!(values[index]),
               borderRadius: pillRadius,
-              child: active && isLiquidGlass
-                  ? compassGlassHighlight(
-                      color: palette.glassHighlightColor,
-                      borderRadius: pillRadius,
-                      intensity: .42,
-                      child: pillBody,
-                    )
-                  : pillBody,
+              child: pillBody,
             ),
           );
         }),
@@ -1909,15 +1894,10 @@ class _TypeTabs extends StatelessWidget {
     return compassGlassOuterShadow(
       borderRadius: trackRadius,
       shadowColor: (palette.cardShadowColor ?? Colors.black12)
-          .withValues(alpha: isDark ? .32 : .12),
-      blurRadius: 12,
-      offset: const Offset(0, 4),
-      child: compassGlassHighlight(
-        color: palette.glassHighlightColor,
-        borderRadius: trackRadius,
-        intensity: .55,
-        child: track,
-      ),
+          .withValues(alpha: isDark ? .24 : .08),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
+      child: track,
     );
   }
 }
@@ -1938,15 +1918,17 @@ class _CircleIconButton extends StatelessWidget {
     final palette = financePaletteOf(context);
     final isLiquidGlass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final radius = BorderRadius.circular(compassControlRadius);
     final button = Material(
       color: isLiquidGlass
-          ? Colors.white.withValues(alpha: isDark ? .12 : .56)
+          ? Colors.white.withValues(alpha: isDark ? .10 : .68)
           : palette.surfaceAlt.withValues(alpha: .85),
-      shape: isLiquidGlass && !compassIsCpuSoftwareWeb
-          ? const CircleBorder()
-          : CircleBorder(
-              side: BorderSide(color: palette.border.withValues(alpha: .8)),
-            ),
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: isLiquidGlass && !compassIsCpuSoftwareWeb
+            ? BorderSide.none
+            : BorderSide(color: palette.border.withValues(alpha: .8)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -1961,15 +1943,15 @@ class _CircleIconButton extends StatelessWidget {
       message: tooltip,
       child: isLiquidGlass
           ? compassGlassOuterShadow(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: radius,
               shadowColor: (palette.cardShadowColor ?? Colors.black12)
-                  .withValues(alpha: isDark ? .36 : .14),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
+                  .withValues(alpha: isDark ? .26 : .09),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
               child: compassGlassHighlight(
                 color: palette.glassHighlightColor,
-                borderRadius: BorderRadius.circular(999),
-                intensity: .95,
+                borderRadius: radius,
+                intensity: .65,
                 child: button,
               ),
             )
@@ -1994,30 +1976,32 @@ class _HeaderPillButton extends StatelessWidget {
     final palette = financePaletteOf(context);
     final isLiquidGlass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pill = Material(
+    final radius = BorderRadius.circular(8);
+    final button = Material(
       color: isLiquidGlass
-          ? Colors.white.withValues(alpha: isDark ? .12 : .56)
+          ? Colors.white.withValues(alpha: isDark ? .10 : .68)
           : palette.surfaceAlt.withValues(alpha: .85),
-      shape: isLiquidGlass && !compassIsCpuSoftwareWeb
-          ? const StadiumBorder()
-          : StadiumBorder(
-              side: BorderSide(color: palette.border.withValues(alpha: .85)),
-            ),
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: isLiquidGlass && !compassIsCpuSoftwareWeb
+            ? BorderSide.none
+            : BorderSide(color: palette.border.withValues(alpha: .85)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 14, color: palette.seed),
-              const SizedBox(width: 4),
+              const SizedBox(width: compassSpace4),
               Text(
                 label,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: palette.textPrimary,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       fontSize: 12,
                     ),
               ),
@@ -2026,18 +2010,18 @@ class _HeaderPillButton extends StatelessWidget {
         ),
       ),
     );
-    if (!isLiquidGlass) return pill;
+    if (!isLiquidGlass) return button;
     return compassGlassOuterShadow(
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: radius,
       shadowColor: (palette.cardShadowColor ?? Colors.black12)
-          .withValues(alpha: isDark ? .36 : .14),
-      blurRadius: 10,
-      offset: const Offset(0, 3),
+          .withValues(alpha: isDark ? .26 : .09),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
       child: compassGlassHighlight(
         color: palette.glassHighlightColor,
-        borderRadius: BorderRadius.circular(999),
-        intensity: .95,
-        child: pill,
+        borderRadius: radius,
+        intensity: .65,
+        child: button,
       ),
     );
   }
@@ -2059,17 +2043,19 @@ class _CompactStatusToggle extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeBg = palette.primaryAction ?? palette.seed;
     final activeFg = financeForegroundOn(activeBg);
+    const outerRadius = 8.0;
+    final innerRadius = compassInnerRadius(outerRadius, 2);
     return Container(
       height: 30,
-      padding: const EdgeInsets.all(2.5),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: isLiquidGlass
-            ? Colors.white.withValues(alpha: isDark ? .09 : .46)
+            ? Colors.white.withValues(alpha: isDark ? .09 : .52)
             : palette.surfaceAlt.withValues(alpha: .82),
-        borderRadius: BorderRadius.circular(compassPillRadius),
+        borderRadius: BorderRadius.circular(outerRadius),
         border: Border.all(
           color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .18 : .76)
+              ? Colors.white.withValues(alpha: isDark ? .16 : .72)
               : palette.border.withValues(alpha: .8),
         ),
       ),
@@ -2082,6 +2068,7 @@ class _CompactStatusToggle extends StatelessWidget {
             activeBg: activeBg,
             activeFg: activeFg,
             muted: palette.textMuted,
+            radius: innerRadius,
             onTap: () => onChanged(false),
           ),
           _buildSegment(
@@ -2090,6 +2077,7 @@ class _CompactStatusToggle extends StatelessWidget {
             activeBg: palette.warning,
             activeFg: financeForegroundOn(palette.warning),
             muted: palette.textMuted,
+            radius: innerRadius,
             onTap: () => onChanged(true),
           ),
         ],
@@ -2103,23 +2091,24 @@ class _CompactStatusToggle extends StatelessWidget {
     required Color activeBg,
     required Color activeFg,
     required Color muted,
+    required double radius,
     required VoidCallback onTap,
   }) =>
       InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(compassPillRadius),
+        borderRadius: BorderRadius.circular(radius),
         child: Container(
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: active ? activeBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(compassPillRadius),
+            borderRadius: BorderRadius.circular(radius),
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
               color: active ? activeFg : muted,
             ),
           ),
@@ -2154,16 +2143,16 @@ class _SleekPill extends StatelessWidget {
       color: selected
           ? activeBg
           : (isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .09 : .44)
+              ? Colors.white.withValues(alpha: isDark ? .09 : .50)
               : palette.surfaceAlt.withValues(alpha: .72)),
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected
-              ? Colors.transparent
-              : (isLiquidGlass
-                  ? Colors.white.withValues(alpha: isDark ? .18 : .74)
-                  : palette.border.withValues(alpha: .85)),
-        ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: selected
+            ? BorderSide.none
+            : BorderSide(
+                color: palette.border.withValues(alpha: isDark ? .55 : .75),
+                width: 0.75,
+              ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -2175,13 +2164,13 @@ class _SleekPill extends StatelessWidget {
             children: [
               if (icon != null) ...[
                 Icon(icon, size: 13, color: selected ? fg : palette.seed),
-                const SizedBox(width: 4),
+                const SizedBox(width: compassSpace4),
               ],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: fg,
                   fontFeatures: compassTabularFigures,
                 ),
@@ -2227,33 +2216,29 @@ class _AccountSelectorTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Material(
       color: isLiquidGlass
-          ? Colors.white.withValues(alpha: isDark ? .08 : .42)
-          : palette.surfaceAlt.withValues(alpha: .65),
+          ? Colors.white.withValues(alpha: isDark ? .07 : .46)
+          : palette.surfaceAlt.withValues(alpha: .62),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          isLiquidGlass ? 15 : compassControlRadius,
-        ),
-        side: BorderSide(
-          color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .16 : .72)
-              : palette.border.withValues(alpha: .85),
-        ),
+        borderRadius: BorderRadius.circular(compassControlRadius),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          padding: const EdgeInsets.symmetric(
+            horizontal: compassSpace12,
+            vertical: 10,
+          ),
           child: horizontal
               ? Row(
                   children: [
-                    Icon(icon, size: 17, color: palette.seed),
-                    const SizedBox(width: 8),
+                    Icon(icon, size: 18, color: palette.textMuted),
+                    const SizedBox(width: compassSpace8),
                     Text(
                       label,
                       style: textTheme.bodySmall?.copyWith(fontSize: 12),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: compassSpace8),
                     Expanded(
                       child: Text(
                         value,
@@ -2261,7 +2246,7 @@ class _AccountSelectorTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
                         style: textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           fontSize: 13.5,
                         ),
                       ),
@@ -2292,8 +2277,8 @@ class _AccountSelectorTile extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Icon(icon, size: 13, color: palette.seed),
-                        const SizedBox(width: 4),
+                        Icon(icon, size: 14, color: palette.textMuted),
+                        const SizedBox(width: compassSpace4),
                         Expanded(
                           child: Text(
                             label,
@@ -2310,13 +2295,13 @@ class _AccountSelectorTile extends StatelessWidget {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: compassSpace4),
                     Text(
                       value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         fontSize: 13,
                       ),
                     ),
@@ -2352,7 +2337,7 @@ class _CategoryIconGrid extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeBg = palette.primaryAction ?? palette.seed;
     final activeFg = financeForegroundOn(activeBg);
-    final tileRadius = isLiquidGlass ? 15.0 : compassControlRadius;
+    final tileRadius = compassInnerRadius(compassCardRadius, 6);
     final totalTiles = categories.length + (showMoreTile ? 1 : 0);
     final rows = (totalTiles / 4).ceil();
 
@@ -2363,19 +2348,10 @@ class _CategoryIconGrid extends StatelessWidget {
         color: selected
             ? activeBg
             : (isLiquidGlass
-                ? Colors.white.withValues(alpha: isDark ? .08 : .42)
-                : palette.surfaceAlt.withValues(alpha: .6)),
+                ? Colors.white.withValues(alpha: isDark ? .07 : .46)
+                : palette.surfaceAlt.withValues(alpha: .58)),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tileRadius),
-          side: BorderSide(
-            color: selected
-                ? (isLiquidGlass
-                    ? Colors.white.withValues(alpha: .36)
-                    : Colors.transparent)
-                : (isLiquidGlass
-                    ? Colors.white.withValues(alpha: isDark ? .15 : .72)
-                    : palette.border.withValues(alpha: .8)),
-          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -2390,7 +2366,7 @@ class _CategoryIconGrid extends StatelessWidget {
                   size: 19,
                   color: selected ? activeFg : palette.textPrimary,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: compassSpace4),
                 Text(
                   labelFor(item),
                   maxLines: 1,
@@ -2398,7 +2374,7 @@ class _CategoryIconGrid extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     color: selected ? activeFg : palette.textPrimary,
                   ),
                 ),
@@ -2411,15 +2387,10 @@ class _CategoryIconGrid extends StatelessWidget {
 
     Widget buildMoreTile() => Material(
           color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .05 : .30)
-              : palette.surfaceAlt.withValues(alpha: .42),
+              ? Colors.white.withValues(alpha: isDark ? .04 : .32)
+              : palette.surfaceAlt.withValues(alpha: .40),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(tileRadius),
-            side: BorderSide(
-              color: isLiquidGlass
-                  ? Colors.white.withValues(alpha: isDark ? .14 : .64)
-                  : palette.border.withValues(alpha: .8),
-            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -2434,7 +2405,7 @@ class _CategoryIconGrid extends StatelessWidget {
                     size: 19,
                     color: palette.textMuted,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: compassSpace4),
                   Text(
                     '更多',
                     maxLines: 1,
@@ -2455,11 +2426,11 @@ class _CategoryIconGrid extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var r = 0; r < rows; r++) ...[
-          if (r > 0) const SizedBox(height: 6),
+          if (r > 0) const SizedBox(height: compassSpace8),
           Row(
             children: [
               for (var c = 0; c < 4; c++) ...[
-                if (c > 0) const SizedBox(width: 6),
+                if (c > 0) const SizedBox(width: compassSpace8),
                 Expanded(
                   child: () {
                     final idx = r * 4 + c;
@@ -2499,24 +2470,17 @@ class _CompactInlineField extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: compassSpace12),
       decoration: BoxDecoration(
         color: isLiquidGlass
-            ? Colors.white.withValues(alpha: isDark ? .08 : .42)
-            : palette.surfaceAlt.withValues(alpha: .65),
-        borderRadius: BorderRadius.circular(
-          isLiquidGlass ? 15 : compassControlRadius,
-        ),
-        border: Border.all(
-          color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .16 : .72)
-              : palette.border.withValues(alpha: .85),
-        ),
+            ? Colors.white.withValues(alpha: isDark ? .07 : .46)
+            : palette.surfaceAlt.withValues(alpha: .62),
+        borderRadius: BorderRadius.circular(compassControlRadius),
       ),
       child: Row(
         children: [
           Icon(icon, size: 15, color: palette.textMuted),
-          const SizedBox(width: 6),
+          const SizedBox(width: compassSpace8),
           Expanded(
             child: TextField(
               controller: controller,
@@ -2607,13 +2571,17 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
 
     return CompassCard(
       key: const Key('composer-live-impact-banner'),
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.zero,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: leftTile),
-            const SizedBox(width: 8),
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: palette.border.withValues(alpha: .72),
+            ),
             Expanded(child: rightTile),
           ],
         ),
@@ -3005,15 +2973,19 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
     final remaining = effectiveLimit - totalUsed;
 
     final String badgeLabel;
+    final IconData badgeIcon;
     final Color badgeColor;
     if (totalRatio > 1.0) {
       badgeLabel = '预计超支';
+      badgeIcon = Icons.error_outline_rounded;
       badgeColor = palette.expense;
     } else if (totalRatio >= budget.alertThreshold) {
       badgeLabel = '接近预警';
+      badgeIcon = Icons.warning_amber_rounded;
       badgeColor = palette.warning;
     } else {
       badgeLabel = '预算健康';
+      badgeIcon = Icons.check_circle_outline_rounded;
       badgeColor = palette.income;
     }
 
@@ -3040,18 +3012,25 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
           const SizedBox(width: 4),
           Container(
             key: const Key('composer-impact-budget-badge'),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: badgeColor.withValues(alpha: .14),
-              borderRadius: BorderRadius.circular(compassPillRadius),
+              color: badgeColor.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(compassTagRadius),
             ),
-            child: Text(
-              badgeLabel,
-              style: TextStyle(
-                color: badgeColor,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(badgeIcon, size: 11, color: badgeColor),
+                const SizedBox(width: 2),
+                Text(
+                  badgeLabel,
+                  style: TextStyle(
+                    color: badgeColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -3114,33 +3093,21 @@ class _ImpactTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLiquidGlass = palette.glassHighlightColor != null;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-      decoration: BoxDecoration(
-        color: isLiquidGlass
-            ? Colors.white.withValues(alpha: isDark ? .08 : .42)
-            : palette.surfaceAlt.withValues(alpha: .6),
-        borderRadius: BorderRadius.circular(
-          isLiquidGlass ? 15 : compassControlRadius,
-        ),
-        border: Border.all(
-          color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .16 : .74)
-              : palette.border.withValues(alpha: .8),
-        ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: compassSpace12,
+        vertical: compassSpace12,
       ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            header,
-            const SizedBox(height: 5),
-            body,
-          ],
-        ),
-      );
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          header,
+          const SizedBox(height: compassSpace8),
+          body,
+        ],
+      ),
+    );
   }
 }
