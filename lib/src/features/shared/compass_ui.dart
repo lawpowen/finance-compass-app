@@ -558,7 +558,7 @@ class CompassHelpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
     return IconButton(
-      tooltip: '查看${title}说明',
+      tooltip: '查看$title说明',
       icon: const Icon(Icons.help_outline_rounded, size: 16),
       style: IconButton.styleFrom(
         foregroundColor: palette.textMuted,

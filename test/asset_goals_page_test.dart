@@ -124,7 +124,7 @@ void main() {
     Future<void> switchBaseAndSave() async {
       final reorder =
           tester.widget<ReorderableListView>(find.byType(ReorderableListView));
-      reorder.onReorder!(1, 0);
+      reorder.onReorderItem!(1, 0);
       await tester.pumpAndSettle();
       final save = find.text('保存汇率和优先级');
       await tester.ensureVisible(save);

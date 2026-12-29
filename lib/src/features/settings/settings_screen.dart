@@ -224,7 +224,6 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
   }
 
   void _moveCurrency(int oldIndex, int newIndex) {
-    if (newIndex > oldIndex) newIndex -= 1;
     if (newIndex == oldIndex) return;
     final nextOrder = [..._currencyOrder];
     final moved = nextOrder.removeAt(oldIndex);
@@ -409,7 +408,7 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
                       shrinkWrap: true,
                       buildDefaultDragHandles: false,
                       itemCount: _currencyOrder.length,
-                      onReorder: _moveCurrency,
+                      onReorderItem: _moveCurrency,
                       itemBuilder: (context, index) {
                         final currency = _currencyOrder[index];
                         final isBase = index == 0;

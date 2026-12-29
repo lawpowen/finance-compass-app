@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, PointerDeviceKind;
 
-import 'package:flutter/gestures.dart' show PointerEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -130,7 +129,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         keyboard.isMetaPressed ||
         keyboard.isAltPressed ||
         !mounted ||
-        !TickerMode.of(context) ||
+        !TickerMode.valuesOf(context).enabled ||
         _cachedRepository == null ||
         _isTextInputFocused()) {
       return KeyEventResult.ignored;
@@ -263,15 +262,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return repositoryAsync.when(
       loading: () {
         _showedLoading = true;
-        return Stack(
+        return const Stack(
           fit: StackFit.expand,
           children: [
-            const Positioned.fill(
+            Positioned.fill(
               child: RepaintBoundary(child: CompassBackdropLayer()),
             ),
             Scaffold(
               backgroundColor: Colors.transparent,
-              body: const SafeArea(child: CompassWorkspaceLoading()),
+              body: SafeArea(child: CompassWorkspaceLoading()),
             ),
           ],
         );

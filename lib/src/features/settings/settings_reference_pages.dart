@@ -466,13 +466,13 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             onPressed: _busy ? null : () => _createBackup(),
           ),
           const SizedBox(height: 26),
-          CompassHelpHeading(
-            title: const CompassSectionLabel('导入保护'),
+          const CompassHelpHeading(
+            title: CompassSectionLabel('导入保护'),
             label: '导入保护',
             message:
                 kIsWeb ? '替换账本前，请下载当前账本的完整 JSON，以便恢复。' : '每次替换资料前，应用会先保留当前数据库。',
           ),
-          CompassSettingsRow(
+          const CompassSettingsRow(
             icon: Icons.verified_user_outlined,
             title: kIsWeb ? '导入前手动备份' : '导入前自动恢复点',
           ),
@@ -1444,7 +1444,7 @@ class _AppearanceLivePreview extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          CompassDualProgressBar(
+          const CompassDualProgressBar(
             actualRatio: 0.62,
             plannedRatio: 0.16,
             alertThreshold: 0.8,

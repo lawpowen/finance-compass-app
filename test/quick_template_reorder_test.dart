@@ -75,7 +75,7 @@ void main() {
     final list = tester.widget<ReorderableListView>(
       find.byType(ReorderableListView),
     );
-    list.onReorder!(5, 0);
+    list.onReorderItem!(5, 0);
     await tester.pumpAndSettle();
 
     var refreshed = await container.read(financeRepositoryProvider.future);
@@ -83,12 +83,12 @@ void main() {
     expect(refreshed.transactionTemplates.take(5).map((item) => item.id),
         ['tpl-5', 'tpl-0', 'tpl-1', 'tpl-2', 'tpl-3']);
 
-    // Downward drag to the end passes newIndex == length (6) and mid-list (0 -> 3).
+    // Downward drag to the end passes post-removal index 5 and mid-list (0 -> 2).
     tester
         .widget<ReorderableListView>(find.byType(ReorderableListView))
-        .onReorder!(
+        .onReorderItem!(
       0,
-      6,
+      5,
     );
     await tester.pumpAndSettle();
     refreshed = await container.read(financeRepositoryProvider.future);
@@ -96,9 +96,9 @@ void main() {
 
     tester
         .widget<ReorderableListView>(find.byType(ReorderableListView))
-        .onReorder!(
+        .onReorderItem!(
       0,
-      3,
+      2,
     );
     await tester.pumpAndSettle();
     refreshed = await container.read(financeRepositoryProvider.future);

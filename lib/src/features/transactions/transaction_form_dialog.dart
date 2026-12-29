@@ -283,7 +283,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<TransactionType>(
-                  value: transactionType,
+                  initialValue: transactionType,
                   decoration: const InputDecoration(
                     labelText: '交易类型',
                     border: OutlineInputBorder(),
@@ -341,7 +341,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   key: const Key('entry-source-account'),
-                  value: accountOptions.any((a) => a.id == accountId)
+                  initialValue: accountOptions.any((a) => a.id == accountId)
                       ? accountId
                       : null,
                   decoration: const InputDecoration(
@@ -393,7 +393,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     key: const Key('entry-target-account'),
-                    value: targetOptions.any((a) => a.id == toAccountId)
+                    initialValue: targetOptions.any((a) => a.id == toAccountId)
                         ? toAccountId
                         : null,
                     decoration: const InputDecoration(
@@ -427,7 +427,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                 if (categoryOptions.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: categoryOptions.any((c) => c.id == categoryId)
+                    initialValue: categoryOptions.any((c) => c.id == categoryId)
                         ? categoryId
                         : null,
                     hint: const Text('未分类'),
@@ -545,7 +545,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                 if (!_isEditing) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
-                    value: recurrenceMonths,
+                    initialValue: recurrenceMonths,
                     decoration: const InputDecoration(
                       labelText: '生成周期',
                       border: OutlineInputBorder(),

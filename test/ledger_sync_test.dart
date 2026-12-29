@@ -420,9 +420,10 @@ void main() {
           restored: hadPending ? original : null,
           limit: 4000);
       var staleLedger = await _emptyRepository();
-      if (hadPending)
+      if (hadPending) {
         staleLedger =
             await staleLedger.restoreSyncedSnapshot(original.snapshot);
+      }
       final peer = server.newSession(
           outboxStore: store, restored: original, limit: 4000);
       final latest = await peer.mutate(

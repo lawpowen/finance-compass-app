@@ -418,7 +418,7 @@ void main() {
   test(
       'cold start restores most recent persisted thread with history context, supports switching, new thread, and delete',
       () async {
-    final t1 = AiChatThreadSummary(
+    const t1 = AiChatThreadSummary(
       id: 'thread-1',
       title: '本月餐饮',
       createdAt: 1000,
@@ -427,7 +427,7 @@ void main() {
       lastAsOf: '2026-12-25',
       messageCount: 4,
     );
-    final t2 = AiChatThreadSummary(
+    const t2 = AiChatThreadSummary(
       id: 'thread-2',
       title: '上月贷款',
       createdAt: 500,
@@ -439,7 +439,7 @@ void main() {
     final bgClient = _BgClient(
       threads: [t1, t2],
       details: {
-        'thread-1': AiChatThreadDetail(thread: t1, messages: const [
+        'thread-1': const AiChatThreadDetail(thread: t1, messages: [
           AiChatSavedMessage(
               id: 1, role: 'user', content: '餐饮花了多少？', createdAt: 1000),
           AiChatSavedMessage(
@@ -453,7 +453,7 @@ void main() {
               refusalReason: 'off_topic',
               createdAt: 1003),
         ]),
-        'thread-2': AiChatThreadDetail(thread: t2, messages: const [
+        'thread-2': const AiChatThreadDetail(thread: t2, messages: [
           AiChatSavedMessage(
               id: 5, role: 'user', content: '贷款余额？', createdAt: 1500),
           AiChatSavedMessage(

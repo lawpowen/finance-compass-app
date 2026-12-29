@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -25,7 +26,7 @@ void main() {
           skipReason = '网关健康检查失败: HTTP ${resp.statusCode}';
           return;
         }
-        print('✅ 网关健康检查通过: ${resp.body}');
+        debugPrint('✅ 网关健康检查通过: ${resp.body}');
       } catch (e) {
         skipReason = '无法连接网关 $gatewayUrl: $e';
         return;
@@ -46,7 +47,7 @@ void main() {
       }
 
       // ====== Step 1: 读取并解析 JSON（模拟 App importJsonSnapshot） ======
-      print('\n📦 Step 1: 读取 JSON 文件...');
+      debugPrint('\n📦 Step 1: 读取 JSON 文件...');
       final raw = await File(jsonPath).readAsString();
       final payload = jsonDecode(raw) as Map<String, dynamic>;
 
@@ -56,13 +57,13 @@ void main() {
       final budgets = payload['budgets'] as List<dynamic>;
       final meta = payload['meta'] as Map<String, dynamic>? ?? {};
 
-      print('   账户: ${accounts.length}');
-      print('   交易: ${transactions.length}');
-      print('   分类: ${categories.length}');
-      print('   预算: ${budgets.length}');
+      debugPrint('   账户: ${accounts.length}');
+      debugPrint('   交易: ${transactions.length}');
+      debugPrint('   分类: ${categories.length}');
+      debugPrint('   预算: ${budgets.length}');
 
       // ====== Step 2: 模拟 AiAnalysisService._buildRequestData ======
-      print('\n📊 Step 2: 构建请求数据（模拟 _buildRequestData）...');
+      debugPrint('\n📊 Step 2: 构建请求数据（模拟 _buildRequestData）...');
       final now = DateTime.now();
       final currentMonth =
           '${now.year}-${now.month.toString().padLeft(2, '0')}';
@@ -170,13 +171,13 @@ void main() {
         'recent_transactions': recentTx,
       };
 
-      print('   当前月: $currentMonth 收入=$incomeCurr 支出=$expenseCurr');
-      print('   上月: $lastMonth 收入=$incomeLast 支出=$expenseLast');
-      print('   活跃账户: ${accountData.length}');
-      print('   目标: ${goalData.length}');
+      debugPrint('   当前月: $currentMonth 收入=$incomeCurr 支出=$expenseCurr');
+      debugPrint('   上月: $lastMonth 收入=$incomeLast 支出=$expenseLast');
+      debugPrint('   活跃账户: ${accountData.length}');
+      debugPrint('   目标: ${goalData.length}');
 
       // ====== Step 3: 调用网关（模拟 AiAnalysisService.generateAnalysis） ======
-      print('\n🔄 Step 3: 调用 AI 网关 /api/analyze ...');
+      debugPrint('\n🔄 Step 3: 调用 AI 网关 /api/analyze ...');
       final stopwatch = Stopwatch()..start();
 
       final response = await http
@@ -188,8 +189,8 @@ void main() {
           .timeout(const Duration(seconds: 300));
 
       stopwatch.stop();
-      print('   耗时: ${stopwatch.elapsedMilliseconds}ms');
-      print('   状态码: ${response.statusCode}');
+      debugPrint('   耗时: ${stopwatch.elapsedMilliseconds}ms');
+      debugPrint('   状态码: ${response.statusCode}');
 
       // ====== Step 4: 验证结果 ======
       expect(response.statusCode, 200,
@@ -199,26 +200,26 @@ void main() {
       final html = result['html'] as String;
       final modelUsed = result['model_used'] as String;
 
-      print('   模型: $modelUsed');
-      print('   HTML 长度: ${html.length} 字符');
+      debugPrint('   模型: $modelUsed');
+      debugPrint('   HTML 长度: ${html.length} 字符');
 
       expect(html, isNotEmpty, reason: 'HTML 不应为空');
       expect(html, contains('<'), reason: 'HTML 应包含 HTML 标签');
       expect(html.length, greaterThan(100), reason: 'HTML 长度应 > 100');
       expect(modelUsed, equals('mimo'), reason: '应使用 mimo 模型');
 
-      print('\n✅ 完整流程测试通过！');
-      print('   JSON 导入 → 数据提取 → 构建请求 → 网关调用 → 返回 HTML');
+      debugPrint('\n✅ 完整流程测试通过！');
+      debugPrint('   JSON 导入 → 数据提取 → 构建请求 → 网关调用 → 返回 HTML');
 
       // 保存结果
-      final outputPath = '/tmp/ai_analysis_result.html';
+      const outputPath = '/tmp/ai_analysis_result.html';
       await File(outputPath).writeAsString(
         '<!DOCTYPE html><html><head><meta charset="utf-8">'
         '<title>AI Analysis Test</title></head>'
         '<body style="font-family:system-ui;max-width:800px;margin:0 auto;padding:20px">'
         '$html</body></html>',
       );
-      print('   结果已保存: $outputPath');
+      debugPrint('   结果已保存: $outputPath');
     }, timeout: const Timeout(Duration(minutes: 6)));
   });
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/finance_repository.dart';
@@ -901,7 +902,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
           onOpenTransactions: openTransactions,
         );
         return ListView(
-          cacheExtent: 500,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(500),
           padding: compassScrollPadding(
               context,
               wide

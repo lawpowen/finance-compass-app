@@ -302,8 +302,8 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
                     children: [
                       Icon(Icons.check_circle_outline,
                           color: financePaletteOf(context).seed),
-                      SizedBox(width: 10),
-                      Text('全部计划期数均已记录'),
+                      const SizedBox(width: 10),
+                      const Text('全部计划期数均已记录'),
                     ],
                   ),
                 ),

@@ -310,10 +310,10 @@ void main() {
 
   testWidgets('历史对话抽屉支持切换、删除和新建对话', (tester) async {
     _viewport(tester, const Size(390, 844));
-    final stub = _StubChat(AiChatState(
+    final stub = _StubChat(const AiChatState(
       availability: AiChatAvailability.ready,
       activeThreadId: 't-1',
-      messages: const [
+      messages: [
         AiChatMessage(role: AiChatRole.user, text: '当前问题'),
       ],
       threads: [

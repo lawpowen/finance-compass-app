@@ -318,7 +318,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DropdownButtonFormField<String>(
-                value: activeBudgetMonth,
+                initialValue: activeBudgetMonth,
                 decoration: const InputDecoration(
                   labelText: '统计月份',
                   border: OutlineInputBorder(),
@@ -725,7 +725,7 @@ class _DashboardRangeSelector extends StatelessWidget {
             children: [
               Expanded(
                 child: DropdownButtonFormField<int?>(
-                  value: selectedYear,
+                  initialValue: selectedYear,
                   decoration: const InputDecoration(
                     labelText: '年份',
                     border: OutlineInputBorder(),
@@ -749,7 +749,7 @@ class _DashboardRangeSelector extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: DropdownButtonFormField<int?>(
-                  value: selectedMonth,
+                  initialValue: selectedMonth,
                   decoration: const InputDecoration(
                     labelText: '月份',
                     border: OutlineInputBorder(),

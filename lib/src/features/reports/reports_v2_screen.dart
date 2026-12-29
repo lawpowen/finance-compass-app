@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/data/finance_repository.dart';
@@ -849,7 +850,7 @@ class _ReportsV2ScreenState extends State<ReportsV2Screen> {
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= compassDesktopMinWidth;
         return ListView(
-          cacheExtent: 500,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(500),
           padding: compassScrollPadding(
             context,
             wide ? compassDesktopPagePadding : compassPagePadding,

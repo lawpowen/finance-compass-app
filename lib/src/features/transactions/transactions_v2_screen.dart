@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/finance_repository.dart';
@@ -468,7 +469,7 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
     return Stack(
       children: [
         ListView.builder(
-          cacheExtent: 600,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           padding: compassScrollPadding(
               context,
               desktop
@@ -1579,7 +1580,7 @@ class _TransactionsV2ScreenState extends ConsumerState<TransactionsV2Screen> {
         ),
       ),
     );
-    if (draft == null || !mounted) return;
+    if (draft == null || !mounted || !context.mounted) return;
     await _showTransactionEditor(context, draft: draft);
   }
 }

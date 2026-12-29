@@ -586,7 +586,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                     onTap: _pickRecurrenceMonths,
                   )
                 else if (widget.draft?.recurringRuleId != null)
-                  _ComposerRow(
+                  const _ComposerRow(
                     icon: Icons.repeat_rounded,
                     title: '周期规则',
                     value: '请在规则中心修改',
@@ -1121,7 +1121,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
         keyboard.isAltPressed ||
         !mounted ||
         _savingAnother ||
-        !TickerMode.of(context) ||
+        !TickerMode.valuesOf(context).enabled ||
         ModalRoute.of(context)?.isCurrent != true ||
         _isComposing(merchantController) ||
         _isComposing(noteController)) {

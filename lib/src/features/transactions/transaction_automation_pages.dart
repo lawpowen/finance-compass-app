@@ -128,7 +128,7 @@ class QuickTemplateManagerPage extends ConsumerWidget {
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
             itemCount: rows.length,
-            onReorder: (oldIndex, newIndex) {
+            onReorderItem: (oldIndex, newIndex) {
               unawaited(_reorder(ref, rows, oldIndex, newIndex));
             },
             itemBuilder: (context, index) {
@@ -179,13 +179,10 @@ class QuickTemplateManagerPage extends ConsumerWidget {
 
   Future<void> _reorder(
     WidgetRef ref,
-    List<_TemplatePresentation> rows,
+    List<TemplatePresentation> rows,
     int oldIndex,
     int newIndex,
   ) async {
-    if (newIndex > oldIndex) {
-      newIndex -= 1;
-    }
     if (oldIndex == newIndex) return;
     final reordered = [...rows];
     final moved = reordered.removeAt(oldIndex);
@@ -320,7 +317,7 @@ class TemplateEditorPage extends ConsumerStatefulWidget {
     required this.row,
   });
   final FinanceRepository repository;
-  final _TemplatePresentation row;
+  final TemplatePresentation row;
 
   @override
   ConsumerState<TemplateEditorPage> createState() => _TemplateEditorPageState();
@@ -699,7 +696,7 @@ class _RecurringPlanPageState extends ConsumerState<RecurringPlanPage> {
         .saveRecurringTransactionRule(rule.copyWith(isActive: value));
   }
 
-  Future<void> _generateAll(List<_RecurringPresentation> rows) async {
+  Future<void> _generateAll(List<RecurringPresentation> rows) async {
     final months = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -793,7 +790,7 @@ class RecurringRuleEditorPage extends ConsumerStatefulWidget {
     required this.row,
   });
   final FinanceRepository repository;
-  final _RecurringPresentation row;
+  final RecurringPresentation row;
 
   @override
   ConsumerState<RecurringRuleEditorPage> createState() =>
@@ -1306,8 +1303,8 @@ class _AutomationShell extends StatelessWidget {
       );
 }
 
-class _TemplatePresentation {
-  const _TemplatePresentation({
+class TemplatePresentation {
+  const TemplatePresentation({
     required this.name,
     required this.account,
     required this.category,
@@ -1333,8 +1330,8 @@ class _TemplatePresentation {
       currency: currency, showPositiveSign: showPositiveSign);
 }
 
-class _RecurringPresentation extends _TemplatePresentation {
-  const _RecurringPresentation({
+class RecurringPresentation extends TemplatePresentation {
+  const RecurringPresentation({
     required super.name,
     required super.account,
     required super.category,
@@ -1358,7 +1355,7 @@ class _TemplateRow extends StatelessWidget {
     this.index,
     this.dragIndex,
   });
-  final _TemplatePresentation row;
+  final TemplatePresentation row;
   final VoidCallback onTap;
   final int? index;
   final int? dragIndex;
@@ -1430,7 +1427,7 @@ class _RecurringRow extends StatelessWidget {
     required this.onToggle,
     required this.onTap,
   });
-  final _RecurringPresentation row;
+  final RecurringPresentation row;
   final bool enabled;
   final ValueChanged<bool> onToggle;
   final VoidCallback onTap;
@@ -1519,7 +1516,7 @@ class _RuleDate extends StatelessWidget {
       );
 }
 
-List<_TemplatePresentation> _templateRows(FinanceRepository repository) {
+List<TemplatePresentation> _templateRows(FinanceRepository repository) {
   final rows = repository.transactionTemplates
       .map((item) => _templateFromModel(item, repository))
       .toList();
@@ -1527,7 +1524,7 @@ List<_TemplatePresentation> _templateRows(FinanceRepository repository) {
   return rows;
 }
 
-_TemplatePresentation _templateFromModel(
+TemplatePresentation _templateFromModel(
   TransactionTemplate item,
   FinanceRepository repository,
 ) {
@@ -1540,7 +1537,7 @@ _TemplatePresentation _templateFromModel(
   );
 }
 
-_TemplatePresentation _templateFromDraft(
+TemplatePresentation _templateFromDraft(
   FinanceTransaction draft, {
   required String name,
   required TransactionTemplate? model,
@@ -1548,7 +1545,7 @@ _TemplatePresentation _templateFromDraft(
 }) {
   final income = draft.type == TransactionType.income;
   final transfer = draft.type == TransactionType.transfer;
-  return _TemplatePresentation(
+  return TemplatePresentation(
     name: name,
     account: transfer
         ? '${_accountName(repository, draft.accountId)} → '
@@ -1569,13 +1566,13 @@ _TemplatePresentation _templateFromDraft(
   );
 }
 
-List<_RecurringPresentation> _recurringRows(FinanceRepository repository) =>
+List<RecurringPresentation> _recurringRows(FinanceRepository repository) =>
     repository.recurringTransactionRules
         .map((item) => _recurringFromModel(item, repository))
         .toList()
       ..sort((a, b) => a.rule!.startDate.compareTo(b.rule!.startDate));
 
-_RecurringPresentation _recurringFromModel(
+RecurringPresentation _recurringFromModel(
   RecurringTransactionRule item,
   FinanceRepository repository,
 ) {
@@ -1592,7 +1589,7 @@ _RecurringPresentation _recurringFromModel(
   );
 }
 
-_RecurringPresentation _recurringFromDraft(
+RecurringPresentation _recurringFromDraft(
   FinanceTransaction draft, {
   required RecurringTransactionRule model,
   required String name,
@@ -1604,7 +1601,7 @@ _RecurringPresentation _recurringFromDraft(
     model: null,
     repository: repository,
   );
-  return _RecurringPresentation(
+  return RecurringPresentation(
     date: '${model.startDate.month}月${model.startDate.day}日',
     name: base.name,
     account: base.account,

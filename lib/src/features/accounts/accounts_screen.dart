@@ -126,7 +126,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         SectionCard(
           title: '统计截止',
           child: DropdownButtonFormField<String>(
-            value: effectiveCutoffMonth,
+            initialValue: effectiveCutoffMonth,
             decoration: const InputDecoration(
               labelText: '截至月份',
               border: OutlineInputBorder(),

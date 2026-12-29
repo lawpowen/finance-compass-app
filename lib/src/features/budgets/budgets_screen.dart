@@ -100,10 +100,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     );
     final budgetIds = budgets.map((b) => b.id).toList();
 
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
-    }
-
     final newOrder = List<String>.from(budgetIds);
     final item = newOrder.removeAt(oldIndex);
     newOrder.insert(newIndex, item);
@@ -169,7 +165,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DropdownButtonFormField<String>(
-                value: _selectedMonth,
+                initialValue: _selectedMonth,
                 decoration: const InputDecoration(
                   labelText: '月份',
                   border: OutlineInputBorder(),
@@ -229,7 +225,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
-            onReorder: _reorderBudgets,
+            onReorderItem: _reorderBudgets,
             children: _sortBudgets(budgets).asMap().entries.map(
               (entry) {
                 final index = entry.key;

@@ -182,14 +182,14 @@ class _BudgetsV2ScreenState extends ConsumerState<BudgetsV2Screen> {
               if (desktop) const SizedBox(width: 48),
               const Expanded(flex: 2, child: _BudgetColumnLabel('占比')),
               if (desktop) ...[
-                Expanded(
+                const Expanded(
                   flex: 5,
                   child: _BudgetSpendColumns(
-                    actual: const _BudgetColumnLabel(
+                    actual: _BudgetColumnLabel(
                       '实际支出',
                       alignment: Alignment.centerRight,
                     ),
-                    planned: const _BudgetColumnLabel(
+                    planned: _BudgetColumnLabel(
                       '预计支出',
                       alignment: Alignment.centerRight,
                     ),
