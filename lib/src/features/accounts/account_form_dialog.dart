@@ -255,9 +255,6 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
                         CompassPageHeader(
                           leading: CompassBackButton(
                             onPressed: () => Navigator.of(context).pop(),
@@ -265,9 +262,12 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                           title: headerTitle,
                           centered: true,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 10),
                         CompassCard(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                           child: Row(
                             children: [
                               CompassIconBadge(
@@ -276,9 +276,9 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                                     : isLoan
                                         ? Icons.request_quote_rounded
                                         : Icons.account_balance_wallet_rounded,
-                                size: 54,
+                                size: 46,
                               ),
-                              const SizedBox(width: 14),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,7 +485,15 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                                     validator: _finiteNumberRequired,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          CompassCard(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                                 const CompassSectionLabel('账单周期'),
                                 _AccountEditorRow(
                                   icon: Icons.calendar_month_outlined,
@@ -509,29 +517,35 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                                     validator: _dayRequired,
                                   ),
                                 ),
-                                if (isEdit &&
-                                    widget.onSetExcludeFromCashFunding !=
-                                        null) ...[
-                                  const SizedBox(height: 8),
-                                  SwitchListTile.adaptive(
-                                    key: const Key(
-                                      'credit-card-exclude-cash-funding-switch',
-                                    ),
-                                    contentPadding: EdgeInsets.zero,
-                                    title: const Text('通常由其他信用卡支付'),
-                                    subtitle: const Text(
-                                      '开启后不直接计入「需准备现金」和现金预测，待用信用卡付清后随该卡账单统计',
-                                    ),
-                                    value: excludeFromCashFunding,
-                                    onChanged: _savingStatus
-                                        ? null
-                                        : (value) => setState(() =>
-                                            excludeFromCashFunding = value),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
+                          if (isEdit &&
+                              widget.onSetExcludeFromCashFunding != null) ...[
+                            const SizedBox(height: 12),
+                            CompassCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 6,
+                              ),
+                              child: SwitchListTile.adaptive(
+                                key: const Key(
+                                  'credit-card-exclude-cash-funding-switch',
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('通常由其他信用卡支付'),
+                                subtitle: const Text(
+                                  '开启后不直接计入「需准备现金」和现金预测，待用信用卡付清后随该卡账单统计',
+                                ),
+                                value: excludeFromCashFunding,
+                                onChanged: _savingStatus
+                                    ? null
+                                    : (value) => setState(
+                                          () => excludeFromCashFunding = value,
+                                        ),
+                              ),
+                            ),
+                          ],
                         ] else if (isLoan) ...[
                           _LoanPaymentPreview(
                             schedule: _previewLoanSchedule(),
@@ -741,8 +755,6 @@ class _AccountFormDialogState extends State<AccountFormDialog> {
                             ),
                           ),
                         ],
-                        ],
-                      ),
                     ],
                   ),
                 ),
