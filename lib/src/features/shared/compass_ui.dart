@@ -222,10 +222,6 @@ class _CompassGlassHighlightPainter extends CustomPainter {
   final BorderRadius borderRadius;
   final double intensity;
 
-  static const _caustic = Color(0xFF8FE6FF);
-  static const _iris = Color(0xFFC7B8FF);
-  static const _bevelShadow = Color(0xFF0A3D66);
-
   Color _light(double alpha) => color.withValues(alpha: color.a * alpha);
 
   @override
@@ -236,98 +232,42 @@ class _CompassGlassHighlightPainter extends CustomPainter {
     canvas.save();
     canvas.clipRRect(borderRadius.toRRect(bounds));
 
-    // 1. Soft top sheen band (pixel-capped so tall cards stay clear below).
+    // 1. Subtle top specular reflection band (clean glass, never milky glare).
     final sheenRect =
-        Rect.fromLTWH(0, 0, size.width, math.min(size.height * .5, 72));
+        Rect.fromLTWH(0, 0, size.width, math.min(size.height * .36, 48));
     canvas.drawRect(
       sheenRect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [_light(.18 * k), _light(.05 * k), _light(0)],
-          stops: const [0.0, 0.5, 1.0],
+          colors: [_light(.14 * k), _light(.03 * k), _light(0)],
+          stops: const [0.0, 0.55, 1.0],
         ).createShader(sheenRect),
-    );
-
-    // 2. Curved specular crescent hugging the top-left corner.
-    final glowRadius = math.min(size.shortestSide * 1.1, 150.0);
-    final glowCenter = Offset(glowRadius * .16, glowRadius * .04);
-    canvas.drawCircle(
-      glowCenter,
-      glowRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [_light(.30 * k), _light(.10 * k), _light(0)],
-          stops: const [0.0, 0.42, 1.0],
-        ).createShader(Rect.fromCircle(center: glowCenter, radius: glowRadius)),
-    );
-
-    // 3. Prismatic cyan/iris caustic bounce on the opposite (bottom-right) rim.
-    final causticRadius = math.min(size.shortestSide * .9, 120.0);
-    final causticCenter = Offset(
-      size.width - causticRadius * .12,
-      size.height - causticRadius * .04,
-    );
-    canvas.drawCircle(
-      causticCenter,
-      causticRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            _caustic.withValues(alpha: .16 * k),
-            _iris.withValues(alpha: .08 * k),
-            _iris.withValues(alpha: 0),
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(
-          Rect.fromCircle(center: causticCenter, radius: causticRadius),
-        ),
     );
     canvas.restore();
 
-    // 4. Crisp Fresnel rim: bright at the lit corner, prismatic on the far rim.
-    final rimK = .6 + .4 * k;
-    final outerBounds = bounds.deflate(0.65);
+    // 2. Single crisp Fresnel glass rim: bright lit top-left edge tapering
+    // smoothly toward the far corner (no double/triple plastic bevel rings).
+    final rimK = .55 + .45 * k;
+    final outerBounds = bounds.deflate(0.55);
     canvas.drawRRect(
       borderRadius.toRRect(outerBounds),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
+        ..strokeWidth = 1.1
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            _light(1.0 * rimK),
-            _light(.30 * rimK),
-            _caustic.withValues(alpha: .30 * rimK),
-            _iris.withValues(alpha: .34 * rimK),
-            _light(.74 * rimK),
+            _light(0.95 * rimK),
+            _light(0.38 * rimK),
+            _light(0.18 * rimK),
+            _light(0.55 * rimK),
           ],
-          stops: const [0.0, 0.32, 0.62, 0.82, 1.0],
+          stops: const [0.0, 0.35, 0.72, 1.0],
         ).createShader(outerBounds),
     );
-
-    // 5. Inner bevel: lit top lip fading into a faint lower shadow for depth.
-    if (size.width > 8 && size.height > 8) {
-      final innerBounds = bounds.deflate(1.8);
-      canvas.drawRRect(
-        borderRadius.toRRect(innerBounds),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              _light(.42 * rimK),
-              _light(0),
-              _bevelShadow.withValues(alpha: .14),
-            ],
-            stops: const [0.0, 0.42, 1.0],
-          ).createShader(innerBounds),
-      );
-    }
   }
 
   @override
@@ -449,12 +389,20 @@ class CompassCard extends StatelessWidget {
             ),
           );
     final cardShadows = [
-      if (palette.cardShadowColor case final shadow?)
+      if (palette.cardShadowColor case final shadow?) ...[
+        if (isLiquidGlass && !cpuSoftware)
+          BoxShadow(
+            color: shadow.withValues(alpha: shadow.a * .55),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
         BoxShadow(
           color: shadow,
-          blurRadius: cpuSoftware ? 0 : (isLiquidGlass ? 18 : 10),
-          offset: Offset(0, cpuSoftware ? 1 : (isLiquidGlass ? 8 : 2)),
+          blurRadius: cpuSoftware ? 0 : (isLiquidGlass ? 24 : 10),
+          spreadRadius: isLiquidGlass && !cpuSoftware ? -2 : 0,
+          offset: Offset(0, cpuSoftware ? 1 : (isLiquidGlass ? 10 : 2)),
         ),
+      ],
     ];
     final card = DecoratedBox(
       decoration: BoxDecoration(
@@ -468,36 +416,38 @@ class CompassCard extends StatelessWidget {
                 colors: isDark
                     ? (cpuSoftware
                         ? [
-                            palette.surfaceAlt.withValues(alpha: .92),
-                            palette.surface.withValues(alpha: .88),
-                            palette.cardTint.withValues(alpha: .90),
+                            palette.surfaceAlt.withValues(alpha: .94),
+                            palette.surface.withValues(alpha: .90),
+                            palette.cardTint.withValues(alpha: .92),
                           ]
                         : [
-                            palette.surfaceAlt.withValues(alpha: .74),
+                            palette.surfaceAlt.withValues(alpha: .82),
                             palette.resolvedCardSurface,
-                            palette.cardTint.withValues(alpha: .66),
+                            palette.cardTint.withValues(alpha: .76),
                           ])
                     : (cpuSoftware
                         ? [
-                            Colors.white.withValues(alpha: .84),
-                            palette.resolvedCardSurface.withValues(alpha: .78),
-                            const Color(0xFFEAF5FF).withValues(alpha: .82),
+                            Colors.white.withValues(alpha: .90),
+                            palette.resolvedCardSurface.withValues(alpha: .86),
+                            const Color(0xFFF3F9FF).withValues(alpha: .88),
                           ]
                         : [
-                            Colors.white.withValues(alpha: .68),
-                            palette.resolvedCardSurface,
-                            const Color(0xFFEAF5FF).withValues(alpha: .56),
+                            Colors.white.withValues(alpha: .86),
+                            Colors.white.withValues(alpha: .74),
+                            const Color(0xFFF2F8FF).withValues(alpha: .78),
                           ]),
               )
             : null,
         borderRadius: borderRadius,
-        border: Border.all(
-          color: borderColor ??
-              (isLiquidGlass
-                  ? Colors.white.withValues(alpha: isDark ? .18 : .62)
-                  : palette.border),
-          width: isLiquidGlass || palette.monochrome ? 1.0 : .8,
-        ),
+        border: isLiquidGlass && borderColor == null && !cpuSoftware
+            ? null
+            : Border.all(
+                color: borderColor ??
+                    (isLiquidGlass
+                        ? Colors.white.withValues(alpha: isDark ? .20 : .78)
+                        : palette.border),
+                width: isLiquidGlass || palette.monochrome ? 1.0 : .8,
+              ),
         boxShadow: usesBackdropBlur ? const [] : cardShadows,
       ),
       child: interactiveInner,
@@ -972,36 +922,32 @@ class CompassPrimaryButton extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   colors: isDark || darkForeground
                       ? [
-                          Color.lerp(resolvedColor, Colors.white, .22)!,
+                          Color.lerp(resolvedColor, Colors.white, .10)!,
                           resolvedColor,
-                          Color.lerp(
-                              resolvedColor, const Color(0xFF1E78D4), .20)!,
+                          Color.lerp(resolvedColor, Colors.black, .08)!,
                         ]
                       : [
-                          color == null
-                              ? const Color(0xFF1E8AE8)
-                              : Color.lerp(resolvedColor, Colors.white, .16)!,
+                          Color.lerp(resolvedColor, Colors.white, .08)!,
                           resolvedColor,
-                          Color.lerp(
-                              resolvedColor, const Color(0xFF06396E), .3)!,
+                          Color.lerp(resolvedColor, Colors.black, .10)!,
                         ],
-                  stops: const [0.0, 0.42, 1.0],
+                  stops: const [0.0, 0.5, 1.0],
                 ),
                 boxShadow: compassIsCpuSoftwareWeb
                     ? const []
                     : [
                         BoxShadow(
-                          color: resolvedColor.withValues(alpha: .34),
-                          blurRadius: 18,
-                          spreadRadius: -4,
-                          offset: const Offset(0, 8),
+                          color: resolvedColor.withValues(alpha: .26),
+                          blurRadius: 14,
+                          spreadRadius: -3,
+                          offset: const Offset(0, 6),
                         ),
                       ],
               ),
               child: compassGlassHighlight(
                 color: palette.glassHighlightColor,
                 borderRadius: radius,
-                intensity: .55,
+                intensity: .18,
                 child: button,
               ),
             )
@@ -1635,20 +1581,35 @@ class CompassStickyFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isLiquidGlass = palette.glassHighlightColor != null;
     final sidePadding =
         math.max(16.0, (MediaQuery.sizeOf(context).width - maxWidth) / 2);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: isLiquidGlass
-            ? palette.resolvedCardSurface
+            ? (isDark
+                ? palette.surface.withValues(alpha: .92)
+                : Colors.white.withValues(alpha: .88))
             : palette.surface.withValues(alpha: .96),
         border: Border(
           top: BorderSide(
-            color: palette.border,
-            width: .8,
+            color: isLiquidGlass
+                ? Colors.white.withValues(alpha: isDark ? .14 : .88)
+                : palette.border,
+            width: isLiquidGlass ? 1.0 : .8,
           ),
         ),
+        boxShadow: isLiquidGlass && !compassIsCpuSoftwareWeb
+            ? [
+                BoxShadow(
+                  color: (palette.cardShadowColor ?? Colors.black12)
+                      .withValues(alpha: isDark ? .38 : .10),
+                  blurRadius: 18,
+                  offset: const Offset(0, -6),
+                ),
+              ]
+            : const [],
       ),
       child: SafeArea(
         top: false,
