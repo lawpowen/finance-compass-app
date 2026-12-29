@@ -115,17 +115,13 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
           title: '账户',
           actions: [
             if (!desktop) ...[
-              IconButton(
+              CompassHeaderIconButton(
                 key: const Key('asset-goals-entry'),
+                icon: Icons.flag_outlined,
                 tooltip: '资产目标',
                 onPressed: () => _openAssetGoals(context, goalCutoff),
-                icon: const CompassIconBadge(
-                  icon: Icons.flag_outlined,
-                  size: 38,
-                  outlined: true,
-                ),
               ),
-              const SizedBox(width: 6),
+              if (!isNonCurrentCutoff) const SizedBox(width: 8),
             ],
             if (!isNonCurrentCutoff) ...[
               if (desktop)
@@ -135,20 +131,12 @@ class _AccountsV2ScreenState extends ConsumerState<AccountsV2Screen> {
                   label: const Text('新增账户'),
                 )
               else
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: OutlinedButton(
-                    onPressed: () => _editAccount(context),
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      shape: const CircleBorder(),
-                      side: BorderSide(color: palette.textMuted),
-                      foregroundColor: palette.textMuted,
-                    ),
-                    child: const Icon(Icons.add_rounded,
-                        size: 26, semanticLabel: '新增账户'),
-                  ),
+                CompassHeaderIconButton(
+                  icon: Icons.add_rounded,
+                  iconSize: 22,
+                  tooltip: '新增账户',
+                  semanticLabel: '新增账户',
+                  onPressed: () => _editAccount(context),
                 ),
             ],
           ],

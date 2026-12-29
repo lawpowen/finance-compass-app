@@ -593,34 +593,40 @@ class _CompassDockState extends State<_CompassDock> {
                           if (_supportsHover(event.kind)) _clearHover();
                         },
                         child: RepaintBoundary(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: radius,
-                              boxShadow: [
-                                if (palette.dockShadowColor case final shadow?)
-                                  BoxShadow(
-                                    color: shadow,
-                                    blurRadius: cpuSoftwareWeb
-                                        ? 0
-                                        : (isLiquidGlass ? 22 : 14),
-                                    blurStyle: isLiquidGlass && !cpuSoftwareWeb
-                                        ? BlurStyle.outer
-                                        : BlurStyle.normal,
-                                    offset: Offset(
-                                      0,
-                                      cpuSoftwareWeb
-                                          ? 1
-                                          : (isLiquidGlass ? 8 : 4),
-                                    ),
-                                  )
-                                else if (!palette.monochrome)
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: .17),
-                                    blurRadius: cpuSoftwareWeb ? 0 : 14,
-                                    offset: Offset(0, cpuSoftwareWeb ? 1 : 4),
-                                  ),
-                              ],
-                            ),
+                          child: compassGlassOuterShadow(
+                            borderRadius: radius,
+                            shadowColor: isLiquidGlass && !cpuSoftwareWeb
+                                ? (palette.dockShadowColor ?? Colors.black26)
+                                    .withValues(alpha: isDark ? .52 : .20)
+                                : null,
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: radius,
+                                boxShadow: isLiquidGlass
+                                    ? const []
+                                    : [
+                                        if (palette.dockShadowColor
+                                            case final shadow?)
+                                          BoxShadow(
+                                            color: shadow,
+                                            blurRadius:
+                                                cpuSoftwareWeb ? 0 : 14,
+                                            offset: Offset(
+                                                0, cpuSoftwareWeb ? 1 : 4),
+                                          )
+                                        else if (!palette.monochrome)
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: .17),
+                                            blurRadius:
+                                                cpuSoftwareWeb ? 0 : 14,
+                                            offset: Offset(
+                                                0, cpuSoftwareWeb ? 1 : 4),
+                                          ),
+                                      ],
+                              ),
                             child: ClipRRect(
                               borderRadius: radius,
                               child: BackdropFilter(
@@ -735,6 +741,7 @@ class _CompassDockState extends State<_CompassDock> {
                           ),
                         ),
                       ),
+                    ),
                     ),
                     _DockFloatingLabel(
                       hoveredIndex: _hoveredIndex,

@@ -11,6 +11,7 @@ import 'compass_ui.dart'
         compassCardRadius,
         compassGlassCardRadius,
         compassGlassHighlight,
+        compassGlassOuterShadow,
         compassIsCpuSoftwareWeb,
         compassUsesCardBackdropBlur;
 
@@ -122,28 +123,17 @@ class FinanceDonutPanel extends StatelessWidget {
     final usesBackdropBlur =
         compassUsesCardBackdropBlur(context, palette.cardBlurSigma);
     final panelShadows = [
-      if (palette.cardShadowColor case final shadow?) ...[
-        if (isLiquidGlass && !cpuSoftware) ...[
-          BoxShadow(
-            color: shadow.withValues(alpha: shadow.a * .42),
-            blurRadius: 6,
-            blurStyle: BlurStyle.outer,
-            offset: const Offset(0, 1.5),
-          ),
-          BoxShadow(
-            color: shadow.withValues(alpha: shadow.a * .85),
-            blurRadius: 24,
-            blurStyle: BlurStyle.outer,
-            offset: const Offset(0, 8),
-          ),
-        ] else
+      if (!isLiquidGlass)
+        if (palette.cardShadowColor case final shadow?)
           BoxShadow(
             color: shadow,
             blurRadius: cpuSoftware ? 0 : 10,
             offset: Offset(0, cpuSoftware ? 1 : 2),
           ),
-      ],
     ];
+    final glassShadowColor = isLiquidGlass && !cpuSoftware
+        ? palette.cardShadowColor?.withValues(alpha: dark ? .44 : .16)
+        : null;
     final heading = Semantics(
       container: true,
       header: true,
@@ -329,22 +319,41 @@ class FinanceDonutPanel extends StatelessWidget {
       child: panelBody,
     );
     if (usesBackdropBlur) {
+      final blurred = ClipRRect(
+        borderRadius: cardRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: palette.cardBlurSigma,
+            sigmaY: palette.cardBlurSigma,
+            tileMode: TileMode.clamp,
+          ),
+          child: highlightedPanel,
+        ),
+      );
+      if (glassShadowColor != null) {
+        return compassGlassOuterShadow(
+          borderRadius: cardRadius,
+          shadowColor: glassShadowColor,
+          blurRadius: 16,
+          offset: const Offset(0, 6),
+          child: blurred,
+        );
+      }
       return DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: cardRadius,
           boxShadow: panelShadows,
         ),
-        child: ClipRRect(
-          borderRadius: cardRadius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: palette.cardBlurSigma,
-              sigmaY: palette.cardBlurSigma,
-              tileMode: TileMode.clamp,
-            ),
-            child: highlightedPanel,
-          ),
-        ),
+        child: blurred,
+      );
+    }
+    if (glassShadowColor != null) {
+      return compassGlassOuterShadow(
+        borderRadius: cardRadius,
+        shadowColor: glassShadowColor,
+        blurRadius: 14,
+        offset: const Offset(0, 5),
+        child: highlightedPanel,
       );
     }
     return highlightedPanel;

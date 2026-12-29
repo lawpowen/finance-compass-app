@@ -281,31 +281,27 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: isLiquidGlass
-              ? Colors.white.withValues(alpha: isDark ? .12 : .54)
+              ? Colors.white.withValues(alpha: isDark ? .12 : .56)
               : palette.surfaceAlt.withValues(alpha: .72),
           border: isLiquidGlass && !compassIsCpuSoftwareWeb
               ? null
               : Border.all(color: palette.border.withValues(alpha: .85)),
-          boxShadow: isLiquidGlass && !compassIsCpuSoftwareWeb
-              ? [
-                  BoxShadow(
-                    color: (palette.cardShadowColor ?? Colors.black12)
-                        .withValues(alpha: isDark ? .36 : .14),
-                    blurRadius: 12,
-                    blurStyle: BlurStyle.outer,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : const [],
         ),
         child: SizedBox(width: 38, height: 38, child: Center(child: child)),
       );
       if (!isLiquidGlass) return circle;
-      return compassGlassHighlight(
-        color: palette.glassHighlightColor,
+      return compassGlassOuterShadow(
         borderRadius: BorderRadius.circular(999),
-        intensity: .9,
-        child: circle,
+        shadowColor: (palette.cardShadowColor ?? Colors.black12)
+            .withValues(alpha: isDark ? .36 : .14),
+        blurRadius: 10,
+        offset: const Offset(0, 3),
+        child: compassGlassHighlight(
+          color: palette.glassHighlightColor,
+          borderRadius: BorderRadius.circular(999),
+          intensity: .9,
+          child: circle,
+        ),
       );
     }
 
@@ -1656,23 +1652,33 @@ Future<void> _showNotificationHistorySheet(
 ) {
   final palette = financePaletteOf(context);
   final textTheme = Theme.of(context).textTheme;
+  final isLiquidGlass = palette.glassHighlightColor != null;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: palette.surface,
+    backgroundColor: isLiquidGlass
+        ? (isDark
+            ? const Color(0xF20F1F35)
+            : const Color(0xF5F4F9FF))
+        : palette.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
     builder: (sheetContext) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
+              child: Row(
                 children: [
                   Text(
                     '历史通知',
@@ -1693,76 +1699,90 @@ Future<void> _showNotificationHistorySheet(
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              if (items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: CompassEmptyState(
-                    icon: Icons.notifications_none_rounded,
-                    title: '暂无历史通知',
-                    subtitle: '账单到期、预算预警与近期预计提醒会集中记录在这里。',
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) {
-                      final item = items[index];
-                      final toneColor = switch (item.tone) {
-                        _NoticeTone.danger => palette.expense,
-                        _NoticeTone.warning => palette.warning,
-                        _NoticeTone.info => palette.seed,
-                      };
-                      return CompassCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        radius: compassCompactCardRadius,
-                        child: Row(
-                          children: [
-                            CompassIconBadge(
-                              icon: item.icon,
-                              color: toneColor,
-                              size: 36,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.title,
-                                    style: textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    item.subtitle,
-                                    style: textTheme.bodySmall?.copyWith(
-                                      fontFeatures: compassTabularFigures,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            CompassStatusBadge(
-                              label: item.badge,
-                              color: toneColor,
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+            ),
+            if (items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
+                child: CompassEmptyState(
+                  icon: Icons.notifications_none_rounded,
+                  title: '暂无历史通知',
+                  subtitle: '账单到期、预算预警与近期预计提醒会集中记录在这里。',
                 ),
-            ],
-          ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, index) {
+                    final item = items[index];
+                    final toneColor = switch (item.tone) {
+                      _NoticeTone.danger => palette.expense,
+                      _NoticeTone.warning => palette.warning,
+                      _NoticeTone.info => palette.seed,
+                    };
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isLiquidGlass
+                            ? (isDark
+                                ? Colors.white.withValues(alpha: .07)
+                                : Colors.white.withValues(alpha: .92))
+                            : palette.surfaceAlt.withValues(alpha: .72),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isLiquidGlass
+                              ? (isDark
+                                  ? Colors.white.withValues(alpha: .12)
+                                  : palette.border.withValues(alpha: .85))
+                              : palette.border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          CompassIconBadge(
+                            icon: item.icon,
+                            color: toneColor,
+                            size: 36,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.title,
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item.subtitle,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    fontFeatures: compassTabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          CompassStatusBadge(
+                            label: item.badge,
+                            color: toneColor,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
         ),
       ),
     ),

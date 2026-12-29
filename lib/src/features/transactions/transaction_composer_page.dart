@@ -1841,17 +1841,6 @@ class _TypeTabs extends StatelessWidget {
         border: isLiquidGlass && !compassIsCpuSoftwareWeb
             ? null
             : Border.all(color: palette.border.withValues(alpha: .75)),
-        boxShadow: isLiquidGlass && !compassIsCpuSoftwareWeb
-            ? [
-                BoxShadow(
-                  color: (palette.cardShadowColor ?? Colors.black12)
-                      .withValues(alpha: isDark ? .34 : .12),
-                  blurRadius: 16,
-                  blurStyle: BlurStyle.outer,
-                  offset: const Offset(0, 5),
-                ),
-              ]
-            : const [],
       ),
       child: Row(
         children: List.generate(values.length, (index) {
@@ -1917,11 +1906,18 @@ class _TypeTabs extends StatelessWidget {
       ),
     );
     if (!isLiquidGlass) return track;
-    return compassGlassHighlight(
-      color: palette.glassHighlightColor,
+    return compassGlassOuterShadow(
       borderRadius: trackRadius,
-      intensity: .55,
-      child: track,
+      shadowColor: (palette.cardShadowColor ?? Colors.black12)
+          .withValues(alpha: isDark ? .32 : .12),
+      blurRadius: 12,
+      offset: const Offset(0, 4),
+      child: compassGlassHighlight(
+        color: palette.glassHighlightColor,
+        borderRadius: trackRadius,
+        intensity: .55,
+        child: track,
+      ),
     );
   }
 }
@@ -1964,21 +1960,12 @@ class _CircleIconButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: isLiquidGlass
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: compassIsCpuSoftwareWeb
-                    ? const []
-                    : [
-                        BoxShadow(
-                          color: (palette.cardShadowColor ?? Colors.black12)
-                              .withValues(alpha: isDark ? .38 : .14),
-                          blurRadius: 12,
-                          blurStyle: BlurStyle.outer,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-              ),
+          ? compassGlassOuterShadow(
+              borderRadius: BorderRadius.circular(999),
+              shadowColor: (palette.cardShadowColor ?? Colors.black12)
+                  .withValues(alpha: isDark ? .36 : .14),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
               child: compassGlassHighlight(
                 color: palette.glassHighlightColor,
                 borderRadius: BorderRadius.circular(999),
@@ -2040,21 +2027,12 @@ class _HeaderPillButton extends StatelessWidget {
       ),
     );
     if (!isLiquidGlass) return pill;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: compassIsCpuSoftwareWeb
-            ? const []
-            : [
-                BoxShadow(
-                  color: (palette.cardShadowColor ?? Colors.black12)
-                      .withValues(alpha: isDark ? .38 : .14),
-                  blurRadius: 12,
-                  blurStyle: BlurStyle.outer,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
+    return compassGlassOuterShadow(
+      borderRadius: BorderRadius.circular(999),
+      shadowColor: (palette.cardShadowColor ?? Colors.black12)
+          .withValues(alpha: isDark ? .36 : .14),
+      blurRadius: 10,
+      offset: const Offset(0, 3),
       child: compassGlassHighlight(
         color: palette.glassHighlightColor,
         borderRadius: BorderRadius.circular(999),

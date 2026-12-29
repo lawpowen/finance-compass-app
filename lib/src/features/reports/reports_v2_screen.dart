@@ -1848,17 +1848,6 @@ class _ReportRangeBar extends StatelessWidget {
         border: isLiquidGlass && !compassIsCpuSoftwareWeb
             ? null
             : Border.all(color: palette.border.withValues(alpha: .75)),
-        boxShadow: isLiquidGlass && !compassIsCpuSoftwareWeb
-            ? [
-                BoxShadow(
-                  color: (palette.cardShadowColor ?? Colors.black12)
-                      .withValues(alpha: isDark ? .34 : .12),
-                  blurRadius: 16,
-                  blurStyle: BlurStyle.outer,
-                  offset: const Offset(0, 5),
-                ),
-              ]
-            : const [],
       ),
       child: Row(
         children: [
@@ -1936,11 +1925,18 @@ class _ReportRangeBar extends StatelessWidget {
       ),
     );
     if (!isLiquidGlass) return track;
-    return compassGlassHighlight(
-      color: palette.glassHighlightColor,
+    return compassGlassOuterShadow(
       borderRadius: trackRadius,
-      intensity: .55,
-      child: track,
+      shadowColor: (palette.cardShadowColor ?? Colors.black12)
+          .withValues(alpha: isDark ? .32 : .12),
+      blurRadius: 12,
+      offset: const Offset(0, 4),
+      child: compassGlassHighlight(
+        color: palette.glassHighlightColor,
+        borderRadius: trackRadius,
+        intensity: .55,
+        child: track,
+      ),
     );
   }
 }
