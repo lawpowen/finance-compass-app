@@ -8,6 +8,7 @@ import '../../core/theme/finance_theme.dart';
 import 'compass_ui.dart'
     show
         CompassHelpHeading,
+        compassCardRadius,
         compassGlassHighlight,
         compassIsCpuSoftwareWeb,
         compassUsesCardBackdropBlur;
@@ -112,7 +113,7 @@ class FinanceDonutPanel extends StatelessWidget {
           (fraction: amounts[index] / total, color: slices[index].color),
     ];
 
-    final cardRadius = BorderRadius.circular(14);
+    final cardRadius = BorderRadius.circular(compassCardRadius);
     final cpuSoftware = compassIsCpuSoftwareWeb;
     final isLiquidGlass = palette.glassHighlightColor != null;
     final usesBackdropBlur =

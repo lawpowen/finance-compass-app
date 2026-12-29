@@ -22,6 +22,11 @@ bool get compassIsCpuSoftwareWeb =>
 const compassPagePadding = EdgeInsets.fromLTRB(20, 16, 20, 28);
 const compassDesktopPagePadding = EdgeInsets.fromLTRB(28, 24, 28, 32);
 const compassDesktopMinWidth = 960.0;
+const compassSubpageMaxWidth = 840.0;
+const compassCardRadius = 18.0;
+const compassCompactCardRadius = 16.0;
+const compassControlRadius = 12.0;
+const compassPillRadius = 999.0;
 const compassHairline = Divider(height: 1, thickness: .7);
 const compassTabularFigures = [FontFeature.tabularFigures()];
 
@@ -402,7 +407,7 @@ class CompassCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(18),
     this.color,
     this.borderColor,
-    this.radius = 20,
+    this.radius = compassCardRadius,
     this.onTap,
   });
 
@@ -427,7 +432,12 @@ class CompassCard extends StatelessWidget {
       child: child,
     );
     final interactiveInner = onTap == null
-        ? inner
+        ? Material(
+            type: MaterialType.transparency,
+            borderRadius: borderRadius,
+            clipBehavior: Clip.antiAlias,
+            child: inner,
+          )
         : Material(
             color: Colors.transparent,
             borderRadius: borderRadius,
@@ -1598,4 +1608,101 @@ class _CompassAreaChartPainter extends CustomPainter {
       oldDelegate.activeIndex != activeIndex ||
       oldDelegate.showMinMaxLabels != showMinMaxLabels ||
       oldDelegate.palette != palette;
+}
+
+/// Pinned bottom action bar for forms and detail workflows so primary actions
+/// stay reachable without scrolling to the bottom of long forms.
+class CompassStickyFooter extends StatelessWidget {
+  const CompassStickyFooter({
+    super.key,
+    required this.child,
+    this.maxWidth = compassSubpageMaxWidth,
+    this.padding,
+  });
+
+  final Widget child;
+  final double maxWidth;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final isLiquidGlass = palette.glassHighlightColor != null;
+    final sidePadding =
+        math.max(16.0, (MediaQuery.sizeOf(context).width - maxWidth) / 2);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isLiquidGlass
+            ? palette.resolvedCardSurface
+            : palette.surface.withValues(alpha: .96),
+        border: Border(
+          top: BorderSide(
+            color: palette.border,
+            width: .8,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: padding ?? EdgeInsets.fromLTRB(sidePadding, 10, sidePadding, 12),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified empty state block across v0.11 screens.
+class CompassEmptyState extends StatelessWidget {
+  const CompassEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    return CompassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CompassIconBadge(
+            icon: icon,
+            size: 46,
+            outlined: true,
+            color: palette.seed,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle!,
+              textAlign: TextAlign.center,
+              style: textTheme.bodySmall,
+            ),
+          ],
+          if (action != null) ...[
+            const SizedBox(height: 14),
+            action!,
+          ],
+        ],
+      ),
+    );
+  }
 }
