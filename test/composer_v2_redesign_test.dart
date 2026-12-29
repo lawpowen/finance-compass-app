@@ -220,8 +220,15 @@ void main() {
     await tester.pumpAndSettle();
 
     // Base before this tx is 1,000; with current 300 it stays 700 (not 400) and 30% (not 60%).
-    expect(find.text('MYR 1,000'), findsOneWidget);
-    expect(find.text('MYR 700'), findsOneWidget);
+    final balanceTile = find.byKey(const Key('composer-impact-balance-tile'));
+    expect(
+      find.descendant(of: balanceTile, matching: find.text('MYR 1,000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: balanceTile, matching: find.text('MYR 700')),
+      findsOneWidget,
+    );
     expect(find.text('30%'), findsOneWidget);
     expect(find.text('预算健康'), findsOneWidget);
 

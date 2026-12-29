@@ -14,6 +14,8 @@ class FinanceAmountField extends StatefulWidget {
     this.decoration = const InputDecoration(),
     this.title,
     this.showTitle = false,
+    this.titleStyle,
+    this.titlePadding = const EdgeInsets.symmetric(vertical: 8),
     this.style,
     this.textAlign = TextAlign.start,
     this.validator,
@@ -28,6 +30,8 @@ class FinanceAmountField extends StatefulWidget {
   final InputDecoration decoration;
   final String? title;
   final bool showTitle;
+  final TextStyle? titleStyle;
+  final EdgeInsetsGeometry titlePadding;
   final TextStyle? style;
   final TextAlign textAlign;
   final FormFieldValidator<String>? validator;
@@ -134,10 +138,10 @@ class _FinanceAmountFieldState extends State<FinanceAmountField> {
         InkWell(
           onTap: editable ? _open : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: widget.titlePadding,
             child: Text(
               title,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: widget.titleStyle ?? Theme.of(context).textTheme.titleMedium,
             ),
           ),
         ),

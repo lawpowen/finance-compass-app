@@ -403,7 +403,13 @@ void main() {
     expect(find.text('付款账户'), findsOneWidget);
     expect(find.text('今天'), findsOneWidget);
     expect(find.text('昨天'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Dining'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('composer-quick-category-eat')),
+        matching: find.text('Dining'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('收入'));
     await tester.pumpAndSettle();

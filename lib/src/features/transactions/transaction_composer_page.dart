@@ -69,7 +69,6 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
   final _scrollController = ScrollController();
   final _primaryErrorKey = GlobalKey();
   final _transferErrorKey = GlobalKey();
-  bool moreExpanded = true;
   int recurrenceMonths = 1;
 
   FinanceRepository get repository =>
@@ -154,9 +153,10 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     final toAccount = _account(toAccountId);
     final category = _category(categoryId);
     final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
     final issue = _showValidation ? _validationIssue() : null;
     final sidePadding = math.max(
-      16.0,
+      14.0,
       (MediaQuery.sizeOf(context).width - compassSubpageMaxWidth) / 2,
     );
     final amountAccentColor = switch (type) {
@@ -164,23 +164,47 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
       TransactionType.income => palette.income,
       TransactionType.transfer || TransactionType.adjustment => palette.seed,
     };
+    final accountRoleLabel = switch (type) {
+      TransactionType.transfer => '转出账户',
+      TransactionType.income => '收款账户',
+      TransactionType.adjustment => '调整账户',
+      TransactionType.expense => '付款账户',
+    };
+    final allTypeCategories = _categoriesForType(type);
+    final quickCategories = _quickCategoriesForType(type);
+    final hasMoreCategories = allTypeCategories.length > quickCategories.length;
+    final quickDateOpts = _quickDateOptions();
+    final isQuickDate = quickDateOpts.any(
+      (entry) => DateUtils.isSameDay(date, entry.date),
+    );
+    final quickTemplates = !widget.editExisting &&
+            !widget.isPresetDefinition &&
+            !_pickingTemplate
+        ? _availableTemplates().take(6).toList()
+        : const <TransactionTemplate>[];
 
     return CompassBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         bottomNavigationBar: CompassStickyFooter(
           key: const Key('composer-sticky-footer'),
+          padding: EdgeInsets.fromLTRB(sidePadding, 10, sidePadding, 12),
           child: Row(
             children: [
               if (widget.editExisting) ...[
                 OutlinedButton.icon(
                   onPressed: _savingAnother ? null : _confirmDelete,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 17),
                   label: const Text('删除交易'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: palette.expense,
-                    side: BorderSide(color: palette.expense),
-                    minimumSize: const Size(0, 50),
+                    side: BorderSide(
+                      color: palette.expense.withValues(alpha: .55),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                 ),
@@ -190,7 +214,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                 OutlinedButton.icon(
                   key: const Key('composer-save-and-continue'),
                   onPressed: _savingAnother ? null : _submitAndContinue,
-                  icon: const Icon(Icons.add_task_rounded, size: 18),
+                  icon: const Icon(Icons.add_rounded, size: 18),
                   label: Text(
                     _savingAnother
                         ? '保存中…'
@@ -199,16 +223,25 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                             : '保存并再记一笔'),
                   ),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 50),
+                    backgroundColor: palette.surfaceAlt.withValues(alpha: .65),
+                    foregroundColor: palette.textPrimary,
+                    side: BorderSide(color: palette.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                 ),
                 const SizedBox(width: 10),
               ],
               Expanded(
-                child: CompassPrimaryButton(
-                  label: widget.editExisting ? '保存修改' : '保存交易',
-                  onPressed: _savingAnother ? null : _submit,
+                child: SizedBox(
+                  height: 48,
+                  child: CompassPrimaryButton(
+                    label: widget.editExisting ? '保存修改' : '保存交易',
+                    onPressed: _savingAnother ? null : _submit,
+                  ),
                 ),
               ),
             ],
@@ -218,16 +251,17 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
           bottom: false,
           child: Column(
             children: [
-              // Fixed top header bar
+              // Sleek compact top bar
               Padding(
-                padding: EdgeInsets.fromLTRB(sidePadding, 6, sidePadding, 4),
+                padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 6),
                 child: Row(
                   children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 26),
+                    _CircleIconButton(
+                      icon: Icons.close_rounded,
+                      tooltip: '关闭',
+                      onTap: () => Navigator.of(context).pop(),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Row(
                         children: [
@@ -235,7 +269,9 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                             child: Text(
                               widget.title ??
                                   (widget.editExisting ? '编辑交易' : '新增交易'),
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -250,8 +286,21 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                         ],
                       ),
                     ),
+                    _HeaderPillButton(
+                      icon: Icons.bolt_rounded,
+                      label: '套用模板',
+                      onTap: _applyTemplate,
+                    ),
+                    const SizedBox(width: 4),
                     TextButton(
                       onPressed: _savingAnother ? null : _submit,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
                       child: const Text('保存'),
                     ),
                   ],
@@ -260,543 +309,670 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
               Expanded(
                 child: SingleChildScrollView(
                   controller: _scrollController,
-                  padding: EdgeInsets.fromLTRB(sidePadding, 6, sidePadding, 20),
+                  padding: EdgeInsets.fromLTRB(sidePadding, 2, sidePadding, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                    _TypeTabs(
-                      selected: type,
-                      onChanged: _isStructuredLoanPayment ||
-                              _unallocatedSplit != null
-                          ? null
-                          : (value) {
-                              if (value == type) return;
-                              setState(() {
-                                type = value;
-                                categoryId = _draftCategory(value, null,
-                                    newEntry: true);
-                                if (value != TransactionType.transfer) {
-                                  toAccountId = null;
-                                  toAmountController.clear();
-                                  loanPaymentController.clear();
-                                }
-                                _toAmountEditedByUser = false;
-                              });
-                              _updateTransferEstimate(force: true);
-                            },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Proposal C: Live Balance & Budget Impact Preview Banner
-                    if (!widget.isPresetDefinition && account != null) ...[
-                      ListenableBuilder(
-                        listenable: Listenable.merge([
-                          amountController,
-                          toAmountController,
-                        ]),
-                        builder: (context, _) => _ComposerLiveImpactBanner(
-                          repository: repository,
-                          type: type,
-                          status: status,
-                          date: date,
-                          account: account,
-                          toAccount: toAccount,
-                          categoryId: categoryId,
-                          enteredAmount: double.tryParse(
-                                amountController.text.trim(),
-                              ) ??
-                              0.0,
-                          enteredToAmount: double.tryParse(
-                            toAmountController.text.trim(),
-                          ),
-                          originalDraft:
-                              widget.editExisting ? widget.draft : null,
-                        ),
+                      _TypeTabs(
+                        selected: type,
+                        onChanged: _isStructuredLoanPayment ||
+                                _unallocatedSplit != null
+                            ? null
+                            : (value) {
+                                if (value == type) return;
+                                setState(() {
+                                  type = value;
+                                  categoryId = _draftCategory(value, null,
+                                      newEntry: true);
+                                  if (value != TransactionType.transfer) {
+                                    toAccountId = null;
+                                    toAmountController.clear();
+                                    loanPaymentController.clear();
+                                  }
+                                  _toAmountEditedByUser = false;
+                                });
+                                _updateTransferEstimate(force: true);
+                              },
                       ),
-                      const SizedBox(height: 12),
-                    ],
+                      const SizedBox(height: 10),
 
-                    // Proposal A Card 1: Hero Amount Card
-                    CompassCard(
-                      key: const Key('composer-amount-card'),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: CompassSegmentedControl(
-                                  labels: const ['已发生', '预计'],
-                                  selectedIndex:
-                                      status == TransactionStatus.planned
-                                          ? 1
-                                          : 0,
-                                  onChanged: (index) => _changeStatus(
-                                    index == 0
-                                        ? TransactionStatus.actual
-                                        : TransactionStatus.planned,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              TextButton.icon(
-                                onPressed: _applyTemplate,
-                                style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                ),
-                                icon: const CompassIconBadge(
-                                  icon: Icons.bolt_rounded,
-                                  outlined: true,
-                                  size: 24,
-                                ),
-                                label: const Text('套用模板'),
-                              ),
-                            ],
-                          ),
-                          if (status == TransactionStatus.planned) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              '不计入账户余额',
-                              style: Theme.of(context).textTheme.bodySmall,
+                      // Proposal C: Always-2-Column Compact Live Impact Banner
+                      if (!widget.isPresetDefinition && account != null) ...[
+                        ListenableBuilder(
+                          listenable: Listenable.merge([
+                            amountController,
+                            toAmountController,
+                          ]),
+                          builder: (context, _) => _ComposerLiveImpactBanner(
+                            repository: repository,
+                            type: type,
+                            status: status,
+                            date: date,
+                            account: account,
+                            toAccount: toAccount,
+                            categoryId: categoryId,
+                            enteredAmount: double.tryParse(
+                                  amountController.text.trim(),
+                                ) ??
+                                0.0,
+                            enteredToAmount: double.tryParse(
+                              toAmountController.text.trim(),
                             ),
-                          ],
-                          const SizedBox(height: 10),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: FinanceAmountField(
-                                  controller: amountController,
-                                  readOnly: _unallocatedSplit != null &&
-                                      !_editingUnallocatedAmounts,
-                                  onChanged: _refreshValidation,
-                                  title: type == TransactionType.transfer
-                                      ? '转出金额'
-                                      : '金额',
-                                  showTitle: true,
-                                  style: TextStyle(
-                                    color: amountAccentColor,
-                                    fontSize: 38,
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: compassTabularFigures,
-                                  ),
-                                  decoration: InputDecoration(
-                                    hintText: '0.00',
-                                    prefixText: '$_sourceCurrency ',
-                                    prefixStyle: TextStyle(
-                                      color: amountAccentColor,
-                                      fontSize: 38,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: compassTabularFigures,
-                                    ),
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: _unallocatedSplit == null
-                                    ? _pickAccount
-                                    : null,
-                                iconAlignment: IconAlignment.end,
-                                icon: const Icon(Icons.expand_more_rounded,
-                                    size: 18),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
-                                  ),
-                                ),
-                                label: Text(_sourceCurrency),
-                              ),
-                            ],
+                            originalDraft:
+                                widget.editExisting ? widget.draft : null,
                           ),
-                          if (issue != null && !issue.transferIn)
-                            _ComposerError(
-                                key: _primaryErrorKey, message: issue.message),
-                          if (type == TransactionType.transfer) ...[
-                            const SizedBox(height: 12),
-                            compassHairline,
-                            const SizedBox(height: 12),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Expanded(
-                                  child: FinanceAmountField(
-                                    controller: toAmountController,
-                                    onChanged: _refreshValidation,
-                                    title: _isStructuredLoanPayment
-                                        ? '偿还本金'
-                                        : '转入金额',
-                                    showTitle: true,
-                                    enabled: toAccountId != null,
-                                    readOnly: _unallocatedSplit != null
-                                        ? !_editingUnallocatedAmounts
-                                        : _isSameCurrencyTransfer &&
-                                            !_isStructuredLoanPayment,
-                                    style: TextStyle(
-                                      color: palette.seed,
-                                      fontSize: 34,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: compassTabularFigures,
-                                    ),
-                                    decoration: InputDecoration(
-                                      prefixText:
-                                          '${toAccount?.currency ?? '---'} ',
-                                      prefixStyle: TextStyle(
-                                        color: palette.seed,
-                                        fontSize: 34,
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: compassTabularFigures,
-                                      ),
-                                      hintText:
-                                          toAccountId == null ? '先选择账户' : null,
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      contentPadding: EdgeInsets.zero,
-                                    ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: _isStructuredLoanPayment ||
-                                          _unallocatedSplit != null
-                                      ? null
-                                      : _pickToAccount,
-                                  iconAlignment: IconAlignment.end,
-                                  icon: const Icon(Icons.expand_more_rounded,
-                                      size: 18),
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                  ),
-                                  label: Text(toAccount?.currency ?? '选择'),
-                                ),
-                              ],
-                            ),
-                            if (_unallocatedSplit != null)
-                              Row(children: [
-                                const Expanded(
-                                    child: Text('未关联贷款期号，保留原始付款与到账金额。')),
-                                if (!_editingUnallocatedAmounts)
-                                  TextButton(
-                                    onPressed: () => setState(
-                                      () => _editingUnallocatedAmounts = true,
-                                    ),
-                                    child: const Text('核对并修改金额'),
-                                  ),
-                              ]),
-                            if (_isStructuredLoanPayment &&
-                                !_isSameCurrencyTransfer)
-                              FinanceAmountField(
-                                key: const Key(
-                                    'composer-loan-payment-in-contract-currency'),
-                                controller: loanPaymentController,
-                                title: '贷款原币还款总额',
-                                showTitle: true,
-                                onChanged: _refreshValidation,
-                                decoration: InputDecoration(
-                                  prefixText: '${toAccount?.currency ?? ''} ',
-                                ),
-                              ),
-                            if (issue != null && issue.transferIn)
-                              _ComposerError(
-                                  key: _transferErrorKey,
-                                  message: issue.message),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // Proposal A Card 1: Clean Borderless Hero Amount Card
+                      CompassCard(
+                        key: const Key('composer-amount-card'),
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                             Row(
                               children: [
-                                Expanded(
-                                  child: Align(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: CompassHelpHeading(
-                                      title: Text(
-                                        _isStructuredLoanPayment
-                                            ? '本息 → 本金'
-                                            : '转入金额规则',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                      label: '转入金额',
-                                      message: _transferConversionHint(),
-                                    ),
+                                _CompactStatusToggle(
+                                  isPlanned:
+                                      status == TransactionStatus.planned,
+                                  onChanged: (planned) => _changeStatus(
+                                    planned
+                                        ? TransactionStatus.planned
+                                        : TransactionStatus.actual,
                                   ),
                                 ),
-                                if (toAccountId != null &&
-                                    !_isSameCurrencyTransfer &&
-                                    !_missingTransferRate &&
-                                    !_isStructuredLoanPayment &&
-                                    _unallocatedSplit == null)
-                                  TextButton(
-                                    onPressed: () {
-                                      _toAmountEditedByUser = false;
-                                      _updateTransferEstimate(force: true);
-                                    },
-                                    child: const Text('重新换算'),
-                                  ),
-                              ],
-                            ),
-                            if (_missingTransferRate &&
-                                _unallocatedSplit == null)
-                              Text(_isStructuredLoanPayment
-                                  ? '缺少汇率，请输入付款账户的实际扣款'
-                                  : '缺少汇率，请输入实际到账金额'),
-                          ],
-                          Builder(builder: (context) {
-                            final quickTemplates = !widget.editExisting &&
-                                    !widget.isPresetDefinition &&
-                                    !_pickingTemplate
-                                ? _availableTemplates().take(6).toList()
-                                : const <TransactionTemplate>[];
-                            if (quickTemplates.isEmpty) {
-                              return const SizedBox.shrink();
-                            }
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 10),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  compassHairline,
-                                  const SizedBox(height: 10),
-                                  SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: Row(
-                                      children: [
-                                        for (final template in quickTemplates)
-                                          Padding(
-                                            padding:
-                                                const EdgeInsets.only(right: 6),
-                                            child: ActionChip(
-                                              key: Key(
-                                                  'composer-quick-template-${template.id}'),
-                                              avatar: const Icon(
-                                                  Icons.bolt_rounded,
-                                                  size: 15),
-                                              label: Text(
-                                                '${template.name} · ${template.amount.toMoneyDecimal()}',
-                                              ),
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              materialTapTargetSize:
-                                                  MaterialTapTargetSize
-                                                      .shrinkWrap,
-                                              onPressed: () =>
-                                                  _applySelectedTemplate(
-                                                      template),
-                                            ),
-                                          ),
-                                      ],
+                                if (status == TransactionStatus.planned) ...[
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '不计入账户余额',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        fontSize: 11.5,
+                                        color: palette.warning,
+                                      ),
                                     ),
                                   ),
                                 ],
-                              ),
-                            );
-                          }),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Proposal A Card 2: Core Details Card
-                    CompassCard(
-                      key: const Key('composer-details-card'),
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _ComposerRow(
-                            icon: Icons.account_balance_wallet_outlined,
-                            title: switch (type) {
-                              TransactionType.transfer => '转出账户',
-                              TransactionType.income => '收款账户',
-                              TransactionType.adjustment => '调整账户',
-                              TransactionType.expense => '付款账户',
-                            },
-                            value: account?.name ?? '请选择账户',
-                            onTap:
-                                _unallocatedSplit == null ? _pickAccount : null,
-                          ),
-                          if (type == TransactionType.transfer) ...[
-                            compassHairline,
-                            _ComposerRow(
-                              icon: Icons.call_received_rounded,
-                              title: '转入账户',
-                              value: _isStructuredLoanPayment
-                                  ? '${toAccount?.name ?? ''} · 第 $loanInstallmentNumber 期'
-                                  : toAccount?.name ?? '请选择账户',
-                              onTap: _isStructuredLoanPayment ||
-                                      _unallocatedSplit != null
-                                  ? null
-                                  : _pickToAccount,
-                            ),
-                          ],
-                          if (type != TransactionType.transfer ||
-                              categoryId != null) ...[
-                            compassHairline,
-                            _ComposerRow(
-                              icon: Icons.sell_outlined,
-                              title: '类别',
-                              value: category == null
-                                  ? '未分类'
-                                  : _categoryLabel(category),
-                              onTap: _pickCategory,
-                            ),
-                            if (_categoriesForType(type).isNotEmpty)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 2, bottom: 8),
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    children: [
-                                      for (final item
-                                          in _quickCategoriesForType(type))
-                                        Padding(
-                                          padding:
-                                              const EdgeInsets.only(right: 6),
-                                          child: ChoiceChip(
-                                            key: Key(
-                                                'composer-quick-category-${item.id}'),
-                                            avatar: Icon(
-                                              categoryIcon(item),
-                                              size: 15,
-                                            ),
-                                            label: Text(_categoryLabel(item)),
-                                            selected: categoryId == item.id,
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            materialTapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 0,
-                                            ),
-                                            onSelected: (_) => setState(
-                                                () => categoryId = item.id),
-                                          ),
-                                        ),
-                                    ],
+                                const Spacer(),
+                                OutlinedButton.icon(
+                                  onPressed: _unallocatedSplit == null
+                                      ? _pickAccount
+                                      : null,
+                                  iconAlignment: IconAlignment.end,
+                                  icon: const Icon(
+                                    Icons.expand_more_rounded,
+                                    size: 16,
                                   ),
-                                ),
-                              ),
-                          ],
-                          compassHairline,
-                          _ComposerRow(
-                            icon: Icons.calendar_month_outlined,
-                            title: '交易日期',
-                            value: '${date.year}年${date.month}月${date.day}日',
-                            onTap: _pickDate,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2, bottom: 8),
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final entry in _quickDateOptions())
-                                  ChoiceChip(
-                                    key: Key(
-                                        'composer-quick-date-${entry.key}'),
-                                    label: Text(entry.label),
-                                    selected:
-                                        DateUtils.isSameDay(date, entry.date),
+                                  style: OutlinedButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize:
+                                    tapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
+                                    backgroundColor:
+                                        palette.surfaceAlt.withValues(alpha: .6),
+                                    side: BorderSide(color: palette.border),
+                                    shape: const StadiumBorder(),
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 0,
+                                      horizontal: 10,
+                                      vertical: 6,
                                     ),
-                                    onSelected: (_) => _setDate(DateTime(
-                                      entry.date.year,
-                                      entry.date.month,
-                                      entry.date.day,
-                                      date.hour,
-                                      date.minute,
-                                    )),
+                                    textStyle: textTheme.labelMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
+                                  label: Text(_sourceCurrency),
+                                ),
                               ],
                             ),
-                          ),
-                          if (!widget.isPresetDefinition &&
-                              account != null &&
-                              account.accountType ==
-                                  AccountType.creditCard) ...[
-                            compassHairline,
-                            CardPostingDateField(
-                              source: account,
-                              transactionDate: date,
-                              value: cardPostingDate,
-                              onChanged: (value) =>
-                                  setState(() => cardPostingDate = value),
+                            const SizedBox(height: 8),
+                            FinanceAmountField(
+                              controller: amountController,
+                              readOnly: _unallocatedSplit != null &&
+                                  !_editingUnallocatedAmounts,
+                              onChanged: _refreshValidation,
+                              title: type == TransactionType.transfer
+                                  ? '转出金额'
+                                  : '金额',
+                              showTitle: true,
+                              titleStyle: textTheme.bodySmall?.copyWith(
+                                fontSize: 11.5,
+                                color: palette.textMuted,
+                              ),
+                              titlePadding: const EdgeInsets.only(bottom: 2),
+                              style: TextStyle(
+                                color: amountAccentColor,
+                                fontSize: 38,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                                height: 1.1,
+                                fontFeatures: compassTabularFigures,
+                              ),
+                              decoration: InputDecoration(
+                                filled: false,
+                                fillColor: Colors.transparent,
+                                hintText: '0.00',
+                                hintStyle: TextStyle(
+                                  color: palette.textMuted.withValues(alpha: .38),
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: compassTabularFigures,
+                                ),
+                                prefixText: '$_sourceCurrency ',
+                                prefixStyle: TextStyle(
+                                  color: palette.textMuted,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: compassTabularFigures,
+                                ),
+                                isDense: true,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 2),
+                              ),
                             ),
-                          ],
-                          compassHairline,
-                          _ComposerInputRow(
-                            icon: Icons.storefront_outlined,
-                            title: '商户',
-                            controller: merchantController,
-                            hintText: '添加商户',
-                          ),
-                          compassHairline,
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () =>
-                                  setState(() => moreExpanded = !moreExpanded),
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 4),
+                            if (issue != null && !issue.transferIn)
+                              _ComposerError(
+                                key: _primaryErrorKey,
+                                message: issue.message,
+                              ),
+                            if (type == TransactionType.transfer) ...[
+                              const SizedBox(height: 10),
+                              compassHairline,
+                              const SizedBox(height: 10),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: FinanceAmountField(
+                                      controller: toAmountController,
+                                      onChanged: _refreshValidation,
+                                      title: _isStructuredLoanPayment
+                                          ? '偿还本金'
+                                          : '转入金额',
+                                      showTitle: true,
+                                      titleStyle: textTheme.bodySmall?.copyWith(
+                                        fontSize: 11.5,
+                                        color: palette.textMuted,
+                                      ),
+                                      titlePadding:
+                                          const EdgeInsets.only(bottom: 2),
+                                      enabled: toAccountId != null,
+                                      readOnly: _unallocatedSplit != null
+                                          ? !_editingUnallocatedAmounts
+                                          : _isSameCurrencyTransfer &&
+                                              !_isStructuredLoanPayment,
+                                      style: TextStyle(
+                                        color: palette.seed,
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        fontFeatures: compassTabularFigures,
+                                      ),
+                                      decoration: InputDecoration(
+                                        filled: false,
+                                        fillColor: Colors.transparent,
+                                        prefixText:
+                                            '${toAccount?.currency ?? '---'} ',
+                                        prefixStyle: TextStyle(
+                                          color: palette.textMuted,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: compassTabularFigures,
+                                        ),
+                                        hintText: toAccountId == null
+                                            ? '先选择账户'
+                                            : null,
+                                        isDense: true,
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        disabledBorder: InputBorder.none,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                          vertical: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _isStructuredLoanPayment ||
+                                            _unallocatedSplit != null
+                                        ? null
+                                        : _pickToAccount,
+                                    iconAlignment: IconAlignment.end,
+                                    icon: const Icon(
+                                      Icons.expand_more_rounded,
+                                      size: 16,
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      backgroundColor: palette.surfaceAlt
+                                          .withValues(alpha: .6),
+                                      side: BorderSide(color: palette.border),
+                                      shape: const StadiumBorder(),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                    ),
+                                    label: Text(toAccount?.currency ?? '选择'),
+                                  ),
+                                ],
+                              ),
+                              if (_unallocatedSplit != null)
+                                Row(children: [
+                                  const Expanded(
+                                      child: Text('未关联贷款期号，保留原始付款与到账金额。')),
+                                  if (!_editingUnallocatedAmounts)
+                                    TextButton(
+                                      onPressed: () => setState(
+                                        () => _editingUnallocatedAmounts = true,
+                                      ),
+                                      child: const Text('核对并修改金额'),
+                                    ),
+                                ]),
+                              if (_isStructuredLoanPayment &&
+                                  !_isSameCurrencyTransfer)
+                                FinanceAmountField(
+                                  key: const Key(
+                                      'composer-loan-payment-in-contract-currency'),
+                                  controller: loanPaymentController,
+                                  title: '贷款原币还款总额',
+                                  showTitle: true,
+                                  onChanged: _refreshValidation,
+                                  decoration: InputDecoration(
+                                    prefixText: '${toAccount?.currency ?? ''} ',
+                                  ),
+                                ),
+                              if (issue != null && issue.transferIn)
+                                _ComposerError(
+                                  key: _transferErrorKey,
+                                  message: issue.message,
+                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: CompassHelpHeading(
+                                        title: Text(
+                                          _isStructuredLoanPayment
+                                              ? '本息 → 本金'
+                                              : '转入金额规则',
+                                          style: textTheme.bodySmall,
+                                        ),
+                                        label: '转入金额',
+                                        message: _transferConversionHint(),
+                                      ),
+                                    ),
+                                  ),
+                                  if (toAccountId != null &&
+                                      !_isSameCurrencyTransfer &&
+                                      !_missingTransferRate &&
+                                      !_isStructuredLoanPayment &&
+                                      _unallocatedSplit == null)
+                                    TextButton(
+                                      onPressed: () {
+                                        _toAmountEditedByUser = false;
+                                        _updateTransferEstimate(force: true);
+                                      },
+                                      child: const Text('重新换算'),
+                                    ),
+                                ],
+                              ),
+                              if (_missingTransferRate &&
+                                  _unallocatedSplit == null)
+                                Text(_isStructuredLoanPayment
+                                    ? '缺少汇率，请输入付款账户的实际扣款'
+                                    : '缺少汇率，请输入实际到账金额'),
+                            ],
+                            if (quickTemplates.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              compassHairline,
+                              const SizedBox(height: 8),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
                                 child: Row(
                                   children: [
-                                    const CompassSectionLabel('更多信息'),
-                                    const Spacer(),
-                                    Icon(
-                                      moreExpanded
-                                          ? Icons.keyboard_arrow_up_rounded
-                                          : Icons.keyboard_arrow_down_rounded,
-                                    ),
+                                    for (final template in quickTemplates)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 6),
+                                        child: _SleekPill(
+                                          key: Key(
+                                            'composer-quick-template-${template.id}',
+                                          ),
+                                          icon: Icons.bolt_rounded,
+                                          label:
+                                              '${template.name} · ${template.amount.toMoneyDecimal()}',
+                                          onTap: () =>
+                                              _applySelectedTemplate(template),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Proposal A Card 2: Account Tiles + 4x2 Category Grid + Inline Details
+                      CompassCard(
+                        key: const Key('composer-details-card'),
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Account Selector Tile(s)
+                            if (type == TransactionType.transfer)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _AccountSelectorTile(
+                                      icon: Icons
+                                          .account_balance_wallet_outlined,
+                                      label: accountRoleLabel,
+                                      value: account?.name ?? '请选择账户',
+                                      onTap: _unallocatedSplit == null
+                                          ? _pickAccount
+                                          : null,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6),
+                                    child: Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 16,
+                                      color: palette.textMuted,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _AccountSelectorTile(
+                                      icon: Icons.call_received_rounded,
+                                      label: '转入账户',
+                                      value: _isStructuredLoanPayment
+                                          ? '${toAccount?.name ?? ''} · 第 $loanInstallmentNumber 期'
+                                          : toAccount?.name ?? '请选择账户',
+                                      onTap: _isStructuredLoanPayment ||
+                                              _unallocatedSplit != null
+                                          ? null
+                                          : _pickToAccount,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              _AccountSelectorTile(
+                                icon: Icons.account_balance_wallet_outlined,
+                                label: accountRoleLabel,
+                                value: account?.name ?? '请选择账户',
+                                trailingText: account == null
+                                    ? null
+                                    : compassMoney(
+                                        account.currentBalance.abs(),
+                                        currency: account.currency,
+                                        decimals: 0,
+                                      ),
+                                horizontal: true,
+                                onTap: _unallocatedSplit == null
+                                    ? _pickAccount
+                                    : null,
+                              ),
+
+                            // Smart 4x2 Icon Category Grid
+                            if (type != TransactionType.transfer ||
+                                categoryId != null) ...[
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  InkWell(
+                                    onTap: _pickCategory,
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 2),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '类别',
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (category != null) ...[
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              '· ${_categoryLabel(category)}',
+                                              style: textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: palette.textPrimary,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  if (allTypeCategories.isNotEmpty)
+                                    InkWell(
+                                      onTap: _pickCategory,
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 2,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '全部 ${allTypeCategories.length} 项',
+                                              style: textTheme.bodySmall
+                                                  ?.copyWith(fontSize: 11.5),
+                                            ),
+                                            Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 16,
+                                              color: palette.textMuted,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              if (quickCategories.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                _CategoryIconGrid(
+                                  categories: quickCategories,
+                                  selectedId: categoryId,
+                                  showMoreTile: hasMoreCategories,
+                                  labelFor: _categoryLabel,
+                                  onSelect: (item) =>
+                                      setState(() => categoryId = item.id),
+                                  onMore: _pickCategory,
+                                ),
+                              ],
+                            ],
+
+                            // Single-Row Inline Date Bar
+                            const SizedBox(height: 12),
+                            compassHairline,
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                InkWell(
+                                  onTap: _pickDate,
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 4),
+                                    child: Text(
+                                      '交易日期',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    reverse: false,
+                                    child: Row(
+                                      children: [
+                                        for (final entry in quickDateOpts)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(right: 6),
+                                            child: _SleekPill(
+                                              key: Key(
+                                                'composer-quick-date-${entry.key}',
+                                              ),
+                                              label: entry.label,
+                                              selected: DateUtils.isSameDay(
+                                                date,
+                                                entry.date,
+                                              ),
+                                              onTap: () => _setDate(DateTime(
+                                                entry.date.year,
+                                                entry.date.month,
+                                                entry.date.day,
+                                                date.hour,
+                                                date.minute,
+                                              )),
+                                            ),
+                                          ),
+                                        _SleekPill(
+                                          icon: Icons.calendar_today_rounded,
+                                          label: '${date.month}/${date.day}',
+                                          selected: !isQuickDate,
+                                          onTap: _pickDate,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          if (moreExpanded) ...[
-                            _ComposerInputRow(
-                              icon: Icons.edit_outlined,
-                              title: '说明',
-                              controller: noteController,
-                              hintText: '添加备注（选填）',
+
+                            // Credit Card Posting Date (only for credit cards)
+                            if (!widget.isPresetDefinition &&
+                                account != null &&
+                                account.accountType ==
+                                    AccountType.creditCard) ...[
+                              const SizedBox(height: 8),
+                              compassHairline,
+                              CardPostingDateField(
+                                source: account,
+                                transactionDate: date,
+                                value: cardPostingDate,
+                                onChanged: (value) =>
+                                    setState(() => cardPostingDate = value),
+                              ),
+                            ],
+
+                            // Side-by-Side Compact Merchant & Note Pills
+                            const SizedBox(height: 10),
+                            compassHairline,
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _CompactInlineField(
+                                    icon: Icons.storefront_outlined,
+                                    controller: merchantController,
+                                    hintText: '添加商户',
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _CompactInlineField(
+                                    icon: Icons.edit_outlined,
+                                    controller: noteController,
+                                    hintText: '添加备注（选填）',
+                                  ),
+                                ),
+                              ],
                             ),
+
+                            // Compact Recurrence Pill Row
                             if (!widget.editExisting &&
                                 widget.allowRecurringGeneration) ...[
-                              compassHairline,
-                              _ComposerRow(
-                                icon: Icons.repeat_rounded,
-                                title: '生成周期',
-                                value: recurrenceMonths == 1
-                                    ? '仅当前 1 个月'
-                                    : '当前起 $recurrenceMonths 个月',
-                                onTap: _pickRecurrenceMonths,
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.repeat_rounded,
+                                    size: 15,
+                                    color: palette.textMuted,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: _pickRecurrenceMonths,
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 3),
+                                      child: Text(
+                                        '生成周期',
+                                        style: textTheme.bodySmall?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  _SleekPill(
+                                    label: recurrenceMonths == 1
+                                        ? '仅当前 1 个月'
+                                        : '当前起 $recurrenceMonths 个月',
+                                    trailingIcon: Icons.expand_more_rounded,
+                                    selected: recurrenceMonths > 1,
+                                    onTap: _pickRecurrenceMonths,
+                                  ),
+                                ],
                               ),
                             ] else if (widget.draft?.recurringRuleId !=
                                 null) ...[
-                              compassHairline,
-                              const _ComposerRow(
-                                icon: Icons.repeat_rounded,
-                                title: '周期规则',
-                                value: '请在规则中心修改',
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.repeat_rounded,
+                                    size: 15,
+                                    color: palette.textMuted,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '周期规则',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    '请在规则中心修改',
+                                    style: textTheme.bodySmall,
+                                  ),
+                                ],
                               ),
                             ],
                             if (_isStructuredLoanPayment &&
@@ -807,17 +983,16 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                 padding: const EdgeInsets.only(top: 6),
                                 child: Text(
                                   '这 $recurrenceMonths 笔还款均计入第 $loanInstallmentNumber 期。跨期月供可在贷款详情按合同生成。',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  style: textTheme.bodySmall,
                                 ),
                               ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
             ],
           ),
         ),
@@ -849,20 +1024,24 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
         recentScores[cid] = (recentScores[cid] ?? 0) + 1;
       }
     }
+    final limit = options.length > 8 ? 7 : options.length;
     final scores = recentScores.isNotEmpty ? recentScores : allTimeScores;
-    if (scores.isEmpty) return options.take(6).toList();
+    if (scores.isEmpty) return options.take(limit).toList();
     final indexById = {
       for (var i = 0; i < options.length; i++) options[i].id: i,
     };
     final ranked = [...options]..sort((a, b) {
         final byScore = (scores[b.id] ?? 0).compareTo(scores[a.id] ?? 0);
-        return byScore != 0 ? byScore : indexById[a.id]!.compareTo(indexById[b.id]!);
+        return byScore != 0
+            ? byScore
+            : indexById[a.id]!.compareTo(indexById[b.id]!);
       });
-    final top = ranked.take(6).toList();
+    final top = ranked.take(limit).toList();
     if (categoryId != null && !top.any((item) => item.id == categoryId)) {
-      final selected = options.where((item) => item.id == categoryId).firstOrNull;
+      final selected =
+          options.where((item) => item.id == categoryId).firstOrNull;
       if (selected != null) {
-        if (top.length >= 6) top.removeLast();
+        if (top.length >= limit) top.removeLast();
         top.add(selected);
       }
     }
@@ -1620,13 +1799,15 @@ class _TypeTabs extends StatelessWidget {
           TransactionType.expense => palette.expense,
           TransactionType.transfer ||
           TransactionType.adjustment =>
-            palette.seed,
+            palette.primaryAction ?? palette.seed,
         };
     return Container(
-      height: 44,
+      height: 38,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        border: Border.all(color: palette.border),
-        borderRadius: BorderRadius.circular(22),
+        color: palette.surfaceAlt.withValues(alpha: .78),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: palette.border.withValues(alpha: .75)),
       ),
       child: Row(
         children: List.generate(values.length, (index) {
@@ -1635,20 +1816,22 @@ class _TypeTabs extends StatelessWidget {
           return Expanded(
             child: InkWell(
               onTap: onChanged == null ? null : () => onChanged!(values[index]),
-              borderRadius: BorderRadius.circular(21),
-              child: Container(
+              borderRadius: BorderRadius.circular(10),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: active ? fillColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(21),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   labels[index],
                   style: TextStyle(
+                    fontSize: 13,
                     color: active
                         ? financeForegroundOn(fillColor)
                         : palette.textMuted,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -1660,99 +1843,534 @@ class _TypeTabs extends StatelessWidget {
   }
 }
 
-class _ComposerRow extends StatelessWidget {
-  const _ComposerRow({
+class _CircleIconButton extends StatelessWidget {
+  const _CircleIconButton({
     required this.icon,
-    required this.title,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: palette.surfaceAlt.withValues(alpha: .85),
+        shape: CircleBorder(
+          side: BorderSide(color: palette.border.withValues(alpha: .8)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(icon, size: 19, color: palette.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderPillButton extends StatelessWidget {
+  const _HeaderPillButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    return Material(
+      color: palette.surfaceAlt.withValues(alpha: .85),
+      shape: StadiumBorder(
+        side: BorderSide(color: palette.border.withValues(alpha: .85)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: palette.seed),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactStatusToggle extends StatelessWidget {
+  const _CompactStatusToggle({
+    required this.isPlanned,
+    required this.onChanged,
+  });
+
+  final bool isPlanned;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final activeBg = palette.primaryAction ?? palette.seed;
+    final activeFg = financeForegroundOn(activeBg);
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt.withValues(alpha: .82),
+        borderRadius: BorderRadius.circular(compassPillRadius),
+        border: Border.all(color: palette.border.withValues(alpha: .8)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildSegment(
+            label: '已发生',
+            active: !isPlanned,
+            activeBg: activeBg,
+            activeFg: activeFg,
+            muted: palette.textMuted,
+            onTap: () => onChanged(false),
+          ),
+          _buildSegment(
+            label: '预计',
+            active: isPlanned,
+            activeBg: palette.warning,
+            activeFg: financeForegroundOn(palette.warning),
+            muted: palette.textMuted,
+            onTap: () => onChanged(true),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegment({
+    required String label,
+    required bool active,
+    required Color activeBg,
+    required Color activeFg,
+    required Color muted,
+    required VoidCallback onTap,
+  }) =>
+      InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(compassPillRadius),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          decoration: BoxDecoration(
+            color: active ? activeBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(compassPillRadius),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? activeFg : muted,
+            ),
+          ),
+        ),
+      );
+}
+
+class _SleekPill extends StatelessWidget {
+  const _SleekPill({
+    super.key,
+    required this.label,
+    this.icon,
+    this.trailingIcon,
+    this.selected = false,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final activeBg = palette.primaryAction ?? palette.seed;
+    final fg = selected ? financeForegroundOn(activeBg) : palette.textPrimary;
+    return Material(
+      color: selected ? activeBg : palette.surfaceAlt.withValues(alpha: .72),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? Colors.transparent
+              : palette.border.withValues(alpha: .85),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 13, color: selected ? fg : palette.seed),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
+                  fontFeatures: compassTabularFigures,
+                ),
+              ),
+              if (trailingIcon != null) ...[
+                const SizedBox(width: 2),
+                Icon(
+                  trailingIcon,
+                  size: 15,
+                  color: selected ? fg : palette.textMuted,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountSelectorTile extends StatelessWidget {
+  const _AccountSelectorTile({
+    required this.icon,
+    required this.label,
     required this.value,
+    this.trailingText,
+    this.horizontal = false,
     this.onTap,
   });
 
   final IconData icon;
-  final String title;
+  final String label;
   final String value;
+  final String? trailingText;
+  final bool horizontal;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final content = Container(
-      constraints: const BoxConstraints(minHeight: 50),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: financePaletteOf(context).border),
+    final palette = financePaletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      color: palette.surfaceAlt.withValues(alpha: .65),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(compassControlRadius),
+        side: BorderSide(color: palette.border.withValues(alpha: .85)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          child: horizontal
+              ? Row(
+                  children: [
+                    Icon(icon, size: 17, color: palette.seed),
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: textTheme.bodySmall?.copyWith(fontSize: 12),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    if (trailingText != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        trailingText!,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontSize: 11.5,
+                          fontFeatures: compassTabularFigures,
+                        ),
+                      ),
+                    ],
+                    if (onTap != null) ...[
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 17,
+                        color: palette.textMuted,
+                      ),
+                    ],
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, size: 13, color: palette.seed),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(fontSize: 11),
+                          ),
+                        ),
+                        if (onTap != null)
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 15,
+                            color: palette.textMuted,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 38,
-            child: Icon(icon, color: financePaletteOf(context).seed),
-          ),
-          const SizedBox(width: 8),
-          Expanded(child: Text(title)),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          if (onTap != null) const Icon(Icons.chevron_right_rounded, size: 20),
-        ],
-      ),
     );
-    if (onTap == null) return content;
-    return InkWell(onTap: onTap, child: content);
   }
 }
 
-class _ComposerInputRow extends StatelessWidget {
-  const _ComposerInputRow({
+class _CategoryIconGrid extends StatelessWidget {
+  const _CategoryIconGrid({
+    required this.categories,
+    required this.selectedId,
+    required this.showMoreTile,
+    required this.labelFor,
+    required this.onSelect,
+    required this.onMore,
+  });
+
+  final List<Category> categories;
+  final String? selectedId;
+  final bool showMoreTile;
+  final String Function(Category) labelFor;
+  final ValueChanged<Category> onSelect;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final activeBg = palette.primaryAction ?? palette.seed;
+    final activeFg = financeForegroundOn(activeBg);
+    final totalTiles = categories.length + (showMoreTile ? 1 : 0);
+    final rows = (totalTiles / 4).ceil();
+
+    Widget buildCategoryTile(Category item) {
+      final selected = item.id == selectedId;
+      return Material(
+        key: Key('composer-quick-category-${item.id}'),
+        color: selected ? activeBg : palette.surfaceAlt.withValues(alpha: .6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(compassControlRadius),
+          side: BorderSide(
+            color: selected
+                ? Colors.transparent
+                : palette.border.withValues(alpha: .8),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onSelect(item),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  categoryIcon(item),
+                  size: 19,
+                  color: selected ? activeFg : palette.textPrimary,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  labelFor(item),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? activeFg : palette.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget buildMoreTile() => Material(
+          color: palette.surfaceAlt.withValues(alpha: .42),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(compassControlRadius),
+            side: BorderSide(color: palette.border.withValues(alpha: .8)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onMore,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.more_horiz_rounded,
+                    size: 19,
+                    color: palette.textMuted,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '更多',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: palette.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var r = 0; r < rows; r++) ...[
+          if (r > 0) const SizedBox(height: 6),
+          Row(
+            children: [
+              for (var c = 0; c < 4; c++) ...[
+                if (c > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: () {
+                    final idx = r * 4 + c;
+                    if (idx < categories.length) {
+                      return buildCategoryTile(categories[idx]);
+                    }
+                    if (showMoreTile && idx == categories.length) {
+                      return buildMoreTile();
+                    }
+                    return const SizedBox.shrink();
+                  }(),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CompactInlineField extends StatelessWidget {
+  const _CompactInlineField({
     required this.icon,
-    required this.title,
     required this.controller,
     required this.hintText,
   });
 
   final IconData icon;
-  final String title;
   final TextEditingController controller;
   final String hintText;
 
   @override
-  Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minHeight: 50),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: financePaletteOf(context).border),
-          ),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 38,
-              child: Icon(icon, color: financePaletteOf(context).seed),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: Text(title)),
-            SizedBox(
-              width: 180,
-              child: TextField(
-                controller: controller,
-                textAlign: TextAlign.right,
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  isDense: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt.withValues(alpha: .65),
+        borderRadius: BorderRadius.circular(compassControlRadius),
+        border: Border.all(color: palette.border.withValues(alpha: .85)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: palette.textMuted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: palette.textPrimary,
+                    fontSize: 12.5,
+                  ),
+              decoration: InputDecoration(
+                filled: false,
+                fillColor: Colors.transparent,
+                hintText: hintText,
+                hintStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.textMuted,
+                      fontSize: 12.5,
+                    ),
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String? _emptyToNull(String value) =>
@@ -1816,30 +2434,16 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
 
     return CompassCard(
       key: const Key('composer-live-impact-banner'),
-      padding: const EdgeInsets.all(12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 460) {
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: leftTile),
-                  const SizedBox(width: 10),
-                  Expanded(child: rightTile),
-                ],
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              leftTile,
-              const SizedBox(height: 8),
-              rightTile,
-            ],
-          );
-        },
+      padding: const EdgeInsets.all(10),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: leftTile),
+            const SizedBox(width: 8),
+            Expanded(child: rightTile),
+          ],
+        ),
       ),
     );
   }
@@ -1897,58 +2501,89 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
         children: [
           Icon(
             Icons.account_balance_wallet_outlined,
-            size: 14,
+            size: 13,
             color: palette.seed,
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           Expanded(
             child: Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                  ),
             ),
           ),
-          if (isPlanned)
-            CompassStatusBadge(
-              label: '预计 · 不改余额',
-              color: palette.warning,
-            ),
         ],
       ),
       body: isPlanned
-          ? Text(
-              fromText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: compassTabularFigures,
-                  ),
-            )
-          : Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 2,
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    fromText,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: compassTabularFigures,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 2),
                 Text(
-                  fromText,
+                  '预计 · 不改余额',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontFeatures: compassTabularFigures,
+                        fontSize: 10.5,
+                        color: palette.warning,
+                        fontWeight: FontWeight.w600,
                       ),
                 ),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 13,
-                  color: palette.textMuted,
-                ),
-                Text(
-                  toText,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: accentColor,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: compassTabularFigures,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        fromText,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              fontFeatures: compassTabularFigures,
+                            ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 12,
+                          color: palette.textMuted,
+                        ),
+                      ),
+                      Text(
+                        toText,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontSize: 13.5,
+                              color: accentColor,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: compassTabularFigures,
+                            ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -2219,20 +2854,32 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
       palette: palette,
       header: Row(
         children: [
-          Icon(Icons.donut_large_rounded, size: 14, color: badgeColor),
-          const SizedBox(width: 5),
           Expanded(
             child: Text(
               '$ownerName预算',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                  ),
             ),
           ),
-          CompassStatusBadge(
+          const SizedBox(width: 4),
+          Container(
             key: const Key('composer-impact-budget-badge'),
-            label: badgeLabel,
-            color: badgeColor,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(compassPillRadius),
+            ),
+            child: Text(
+              badgeLabel,
+              style: TextStyle(
+                color: badgeColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -2244,20 +2891,22 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
             actualRatio: actualRatio,
             plannedRatio: plannedRatio,
             alertThreshold: budget.alertThreshold,
-            height: 6,
+            actualColor: badgeColor,
+            height: 5,
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Row(
             children: [
               Text(
                 '${(totalRatio * 100).round()}%',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
                       color: badgeColor,
                       fontWeight: FontWeight.w700,
                       fontFeatures: compassTabularFigures,
                     ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   remainingText,
@@ -2265,6 +2914,7 @@ class _ComposerLiveImpactBanner extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
                         fontFeatures: compassTabularFigures,
                       ),
                 ),
@@ -2291,18 +2941,19 @@ class _ImpactTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
         decoration: BoxDecoration(
-          color: palette.surfaceAlt.withValues(alpha: .55),
+          color: palette.surfaceAlt.withValues(alpha: .6),
           borderRadius: BorderRadius.circular(compassControlRadius),
-          border: Border.all(color: palette.border.withValues(alpha: .85)),
+          border: Border.all(color: palette.border.withValues(alpha: .8)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           mainAxisSize: MainAxisSize.min,
           children: [
             header,
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             body,
           ],
         ),
