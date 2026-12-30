@@ -329,6 +329,112 @@ void main() {
     expect(find.text('MYR 750.00'), findsOneWidget);
     expect(find.text('MYR 350.00'), findsOneWidget);
   });
+
+  testWidgets(
+      'cross-currency transfer auto-calculates source TWD when only target MYR is entered',
+      (tester) async {
+    tester.view.physicalSize = const Size(480, 960);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    var repository = await FinanceRepository.load(database);
+    repository = await repository.addAccount(const Account(
+      id: 'twd-source',
+      name: '台币账户',
+      accountType: AccountType.cash,
+      reportGroup: ReportGroup.cash,
+      currency: 'TWD',
+      currentBalance: 50000,
+    ));
+    repository = await repository.addAccount(const Account(
+      id: 'myr-target',
+      name: '马币账户',
+      accountType: AccountType.cash,
+      reportGroup: ReportGroup.cash,
+      currency: 'MYR',
+      currentBalance: 1000,
+    ));
+    TransactionFormResult? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildFinanceTheme(AppThemeStyle.abyss)
+            .copyWith(splashFactory: NoSplash.splashFactory),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: FilledButton(
+              onPressed: () async {
+                result =
+                    await Navigator.of(context).push<TransactionFormResult>(
+                  MaterialPageRoute(
+                    builder: (_) => TransactionComposerPage(
+                      repository: repository,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('新增台币转马币'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('新增台币转马币'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('转账').first);
+    await tester.pumpAndSettle();
+
+    // Select MYR target account without entering any TWD source amount first.
+    await tester.ensureVisible(find.text('转入账户'));
+    await tester.tap(find.text('转入账户'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('马币账户'));
+    await tester.pumpAndSettle();
+
+    final sourceField = tester
+        .widget<FinanceAmountField>(find.byType(FinanceAmountField).at(0));
+    final targetField = tester
+        .widget<FinanceAmountField>(find.byType(FinanceAmountField).at(1));
+    expect(sourceField.controller.text, isEmpty);
+
+    // Enter 2000 MYR in target -> source TWD auto-calculates to 14285.71.
+    await enterAmount(tester, find.byType(TextField).at(1), '2000');
+    await tester.pumpAndSettle();
+    expect(targetField.controller.text, '2000.00');
+    expect(sourceField.controller.text, '14285.71');
+
+    // Editing target to 2500 MYR keeps auto-updating source TWD to 17857.14.
+    await enterAmount(tester, find.byType(TextField).at(1), '2500');
+    await tester.pumpAndSettle();
+    expect(sourceField.controller.text, '17857.14');
+
+    // Manually overriding source TWD keeps target MYR intact.
+    await enterAmount(tester, find.byType(TextField).at(0), '17900');
+    await tester.pumpAndSettle();
+    expect(sourceField.controller.text, '17900.00');
+    expect(targetField.controller.text, '2500.00');
+
+    // Tapping 重新换算 recalculates source TWD from the anchored target MYR.
+    await tester.ensureVisible(find.text('重新换算'));
+    await tester.tap(find.text('重新换算'));
+    await tester.pumpAndSettle();
+    expect(sourceField.controller.text, '17857.14');
+    expect(targetField.controller.text, '2500.00');
+
+    await tester.ensureVisible(find.text('保存交易'));
+    await tester.tap(find.text('保存交易'));
+    await tester.pumpAndSettle();
+
+    final transfer = result!.transactions.single;
+    expect(transfer.currency, 'TWD');
+    expect(transfer.amount, 17857.14);
+    expect(transfer.toCurrency, 'MYR');
+    expect(transfer.toAmount, 2500);
+  });
 }
 
 Future<FinanceRepository> _repositoryWithCashAccounts(

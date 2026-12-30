@@ -60,8 +60,11 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
   late final TextEditingController loanPaymentController;
   late final TextEditingController merchantController;
   late final TextEditingController noteController;
+  bool _isAutoSettingAmount = false;
   bool _isAutoSettingToAmount = false;
+  bool _amountEditedByUser = false;
   bool _toAmountEditedByUser = false;
+  bool _reverseTransferAnchor = false;
   bool _showValidation = false;
   bool _savingAnother = false;
   bool _pickingTemplate = false;
@@ -112,6 +115,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     amountController = TextEditingController(
       text: draft == null ? '' : amount.toMoneyDecimal(),
     );
+    _amountEditedByUser = draft != null;
     toAmountController = TextEditingController(
       text: draft?.toAmount?.toMoneyDecimal() ?? '',
     );
@@ -123,8 +127,8 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
       text: draft?.merchant ?? '',
     );
     noteController = TextEditingController(text: draft?.description ?? '');
-    amountController.addListener(_updateTransferEstimateIfAllowed);
-    toAmountController.addListener(_markToAmountEdited);
+    amountController.addListener(_onAmountChanged);
+    toAmountController.addListener(_onToAmountChanged);
     _updateTransferEstimate(
       force: draft?.toAmount == null ||
           (_isSameCurrencyTransfer && !_isStructuredLoanPayment),
@@ -354,10 +358,13 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                       newEntry: true);
                                   if (value != TransactionType.transfer) {
                                     toAccountId = null;
-                                    toAmountController.clear();
+                                    _setToAmountText('');
                                     loanPaymentController.clear();
                                   }
+                                  _amountEditedByUser =
+                                      amountController.text.trim().isNotEmpty;
                                   _toAmountEditedByUser = false;
+                                  _reverseTransferAnchor = false;
                                 });
                                 _updateTransferEstimate(force: true);
                               },
@@ -557,7 +564,14 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                         ),
                                         hintText: toAccountId == null
                                             ? '先选择账户'
-                                            : null,
+                                            : '0.00',
+                                        hintStyle: TextStyle(
+                                          color: palette.textMuted
+                                              .withValues(alpha: .38),
+                                          fontSize: 32,
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: compassTabularFigures,
+                                        ),
                                         isDense: true,
                                         border: InputBorder.none,
                                         enabledBorder: InputBorder.none,
@@ -653,10 +667,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
                                       !_isStructuredLoanPayment &&
                                       _unallocatedSplit == null)
                                     TextButton(
-                                      onPressed: () {
-                                        _toAmountEditedByUser = false;
-                                        _updateTransferEstimate(force: true);
-                                      },
+                                      onPressed: _recalculateTransferEstimate,
                                       child: const Text('重新换算'),
                                     ),
                                 ],
@@ -1134,14 +1145,64 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
           .text
           .trim());
 
-  void _markToAmountEdited() {
-    if (!_isAutoSettingToAmount) {
-      _toAmountEditedByUser = true;
-    }
+  void _setAmountText(String value) {
+    _isAutoSettingAmount = true;
+    amountController.text = value;
+    _isAutoSettingAmount = false;
   }
 
-  void _updateTransferEstimateIfAllowed() {
+  void _setToAmountText(String value) {
+    _isAutoSettingToAmount = true;
+    toAmountController.text = value;
+    _isAutoSettingToAmount = false;
+  }
+
+  void _onAmountChanged() {
+    if (_isAutoSettingAmount) return;
+    final hasText = amountController.text.trim().isNotEmpty;
+    _amountEditedByUser = hasText;
+    if (!hasText) {
+      if (type == TransactionType.transfer &&
+          !_isStructuredLoanPayment &&
+          _unallocatedSplit == null) {
+        if (!_toAmountEditedByUser || _isSameCurrencyTransfer) {
+          _setToAmountText('');
+        } else {
+          _reverseTransferAnchor = true;
+        }
+        if (mounted) setState(() {});
+      }
+      return;
+    }
+    if (!_toAmountEditedByUser || _isSameCurrencyTransfer) {
+      _reverseTransferAnchor = false;
+    }
     _updateTransferEstimate();
+  }
+
+  void _onToAmountChanged() {
+    if (_isAutoSettingToAmount) return;
+    final hasText = toAmountController.text.trim().isNotEmpty;
+    _toAmountEditedByUser = hasText;
+    if (type != TransactionType.transfer ||
+        toAccountId == null ||
+        _isStructuredLoanPayment ||
+        _unallocatedSplit != null ||
+        _isSameCurrencyTransfer) {
+      return;
+    }
+    if (!hasText) {
+      if (!_amountEditedByUser) {
+        _setAmountText('');
+        _reverseTransferAnchor = false;
+        if (mounted) setState(() {});
+      }
+      return;
+    }
+    if (!_amountEditedByUser) {
+      _reverseTransferAnchor = true;
+      _updateSourceAmountFromTarget();
+    }
   }
 
   void _updateTransferEstimate({bool force = false}) {
@@ -1159,10 +1220,57 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
             fromCurrency: sourceCurrency,
             toCurrency: targetCurrency,
           );
-    _isAutoSettingToAmount = true;
-    toAmountController.text = converted?.toMoneyDecimal() ?? '';
-    _isAutoSettingToAmount = false;
+    _setToAmountText(converted?.toMoneyDecimal() ?? '');
     if (mounted) setState(() {});
+  }
+
+  void _updateSourceAmountFromTarget({bool force = false}) {
+    if (type != TransactionType.transfer || toAccountId == null) return;
+    if (_isStructuredLoanPayment || _unallocatedSplit != null) return;
+    if (!force && _amountEditedByUser && !_isSameCurrencyTransfer) return;
+    final targetAmount = double.tryParse(toAmountController.text.trim());
+    if (targetAmount == null || !targetAmount.isFinite) return;
+    final sourceCurrency = _sourceCurrency;
+    final targetCurrency = _account(toAccountId)?.currency ?? sourceCurrency;
+    final converted = _isSameCurrencyTransfer
+        ? targetAmount
+        : repository.tryConvertAmount(
+            amount: targetAmount,
+            fromCurrency: targetCurrency,
+            toCurrency: sourceCurrency,
+          );
+    _setAmountText(converted?.toMoneyDecimal() ?? '');
+    if (_isSameCurrencyTransfer) {
+      _amountEditedByUser = true;
+      _toAmountEditedByUser = false;
+      _reverseTransferAnchor = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _recalculateTransferEstimate() {
+    final hasSource = double.tryParse(amountController.text.trim()) != null;
+    final hasTarget = double.tryParse(toAmountController.text.trim()) != null;
+    if (!hasSource && hasTarget) {
+      _amountEditedByUser = false;
+      _reverseTransferAnchor = true;
+      _updateSourceAmountFromTarget(force: true);
+      return;
+    }
+    if (hasSource && !hasTarget) {
+      _toAmountEditedByUser = false;
+      _reverseTransferAnchor = false;
+      _updateTransferEstimate(force: true);
+      return;
+    }
+    if (_reverseTransferAnchor && hasTarget) {
+      _amountEditedByUser = false;
+      _updateSourceAmountFromTarget(force: true);
+    } else {
+      _toAmountEditedByUser = false;
+      _reverseTransferAnchor = false;
+      _updateTransferEstimate(force: true);
+    }
   }
 
   String _transferConversionHint() {
@@ -1185,7 +1293,7 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     );
     if (rate == null) return '缺少汇率，请输入实际到账金额';
     return '参考汇率 1 $sourceCurrency = ${rate.toStringAsFixed(4)} '
-        '$targetCurrency · 可按实际到账金额修改';
+        '$targetCurrency · 输入转出或转入任一金额均可自动换算，也可手动修改两端实际金额';
   }
 
   List<({String key, String label, DateTime date})> _quickDateOptions() {
@@ -1247,6 +1355,12 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     if (mounted && value != null) {
       final oldCurrency = _sourceCurrency;
       final loanPayment = _isStructuredLoanPayment ? _loanPayment : null;
+      final keepTargetDriven = !_isStructuredLoanPayment &&
+          _unallocatedSplit == null &&
+          _toAmountEditedByUser &&
+          !_amountEditedByUser &&
+          toAccountId != null &&
+          toAccountId != value.id;
       setState(() {
         accountId = value.id;
         if (value.accountType != AccountType.creditCard) cardPostingDate = null;
@@ -1256,18 +1370,27 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
             loanCurrency != null &&
             oldCurrency != value.currency) {
           loanPaymentController.text = loanPayment.toMoneyDecimal();
-          amountController.text = repository
-                  .tryConvertAmount(
-                    amount: loanPayment,
-                    fromCurrency: loanCurrency,
-                    toCurrency: value.currency,
-                  )
-                  ?.toMoneyDecimal() ??
-              '';
+          _setAmountText(
+            repository
+                    .tryConvertAmount(
+                      amount: loanPayment,
+                      fromCurrency: loanCurrency,
+                      toCurrency: value.currency,
+                    )
+                    ?.toMoneyDecimal() ??
+                '',
+          );
         }
-        _toAmountEditedByUser = false;
+        if (!keepTargetDriven) {
+          _toAmountEditedByUser = false;
+          _reverseTransferAnchor = false;
+        }
       });
-      _updateTransferEstimate(force: true);
+      if (keepTargetDriven) {
+        _updateSourceAmountFromTarget(force: true);
+      } else {
+        _updateTransferEstimate(force: true);
+      }
     }
   }
 
@@ -1280,11 +1403,22 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
       subtitle: _accountBalanceLabel,
     );
     if (mounted && value != null) {
+      final keepTargetDriven = !_isStructuredLoanPayment &&
+          _unallocatedSplit == null &&
+          _toAmountEditedByUser &&
+          !_amountEditedByUser;
       setState(() {
         toAccountId = value.id;
-        _toAmountEditedByUser = false;
+        if (!keepTargetDriven) {
+          _toAmountEditedByUser = false;
+          _reverseTransferAnchor = false;
+        }
       });
-      _updateTransferEstimate(force: true);
+      if (keepTargetDriven) {
+        _updateSourceAmountFromTarget(force: true);
+      } else {
+        _updateTransferEstimate(force: true);
+      }
     }
   }
 
@@ -1332,11 +1466,13 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
       loanPaymentController.text =
           selected.loanPaymentAmount?.toMoneyDecimal() ?? '';
       categoryId = _draftCategory(type, selected.categoryId);
-      amountController.text = selected.amount.toMoneyDecimal();
+      _setAmountText(selected.amount.toMoneyDecimal());
+      _amountEditedByUser = true;
       merchantController.text = selected.merchant ?? '';
       noteController.text = selected.description ?? '';
       _toAmountEditedByUser = selected.toAmount != null;
-      toAmountController.text = selected.toAmount?.toMoneyDecimal() ?? '';
+      _reverseTransferAnchor = false;
+      _setToAmountText(selected.toAmount?.toMoneyDecimal() ?? '');
     });
     _updateTransferEstimate(
       force: selected.toAmount == null || _isSameCurrencyTransfer,
@@ -1730,14 +1866,16 @@ class _TransactionComposerPageState extends State<TransactionComposerPage> {
     if (!saved || !mounted) return;
     setState(() {
       _savedContinueCount += result.transactions.length;
-      amountController.clear();
-      toAmountController.clear();
+      _setAmountText('');
+      _setToAmountText('');
       loanPaymentController.clear();
       merchantController.clear();
       noteController.clear();
       recurrenceMonths = 1;
       _showValidation = false;
+      _amountEditedByUser = false;
       _toAmountEditedByUser = false;
+      _reverseTransferAnchor = false;
       cardPostingDate = null;
       loanInstallmentNumber = null;
       _unallocatedSplit = null;

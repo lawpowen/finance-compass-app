@@ -149,7 +149,9 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   String? toAccountId;
   String? categoryId;
   int recurrenceMonths = 1;
+  bool _isAutoSettingAmount = false;
   bool _isAutoSettingToAmount = false;
+  bool _amountEditedByUser = false;
   bool _toAmountEditedByUser = false;
 
   FinanceRepository get _ledger =>
@@ -209,6 +211,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       cardPostingDate = initialTransaction?.cardPostingDate;
       categoryId = seedTransaction.categoryId;
       amountController.text = seedTransaction.amount.toString();
+      _amountEditedByUser = true;
       currency = normalizeCurrency(seedTransaction.currency);
       toAmountController.text = seedTransaction.toAmount?.toString() ?? '';
       loanPaymentController.text =
@@ -239,8 +242,8 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       toCurrency = _currencyForAccount(toAccountId!) ?? toCurrency;
     }
     _syncCategoryDefault(newEntry: seedTransaction == null);
-    amountController.addListener(_updateTransferEstimateIfAllowed);
-    toAmountController.addListener(_markToAmountEdited);
+    amountController.addListener(_onAmountChanged);
+    toAmountController.addListener(_onToAmountChanged);
     _updateTransferEstimate(force: toAmountController.text.trim().isEmpty);
   }
 
@@ -641,15 +644,60 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     return null;
   }
 
-  void _markToAmountEdited() {
+  void _onAmountChanged() {
+    if (_isAutoSettingAmount) {
+      return;
+    }
+    final hasText = amountController.text.trim().isNotEmpty;
+    _amountEditedByUser = hasText;
+    if (!hasText) {
+      if (transactionType == TransactionType.transfer &&
+          !_isInstallment &&
+          !_keepUnallocatedSplit &&
+          (!_toAmountEditedByUser || currency == toCurrency)) {
+        _isAutoSettingToAmount = true;
+        toAmountController.clear();
+        _isAutoSettingToAmount = false;
+      }
+      return;
+    }
+    _updateTransferEstimate();
+  }
+
+  void _onToAmountChanged() {
     if (_isAutoSettingToAmount) {
       return;
     }
-    _toAmountEditedByUser = true;
-  }
-
-  void _updateTransferEstimateIfAllowed() {
-    _updateTransferEstimate();
+    final hasText = toAmountController.text.trim().isNotEmpty;
+    _toAmountEditedByUser = hasText;
+    if (transactionType != TransactionType.transfer ||
+        _isInstallment ||
+        _keepUnallocatedSplit ||
+        currency == toCurrency) {
+      return;
+    }
+    if (!hasText) {
+      if (!_amountEditedByUser) {
+        _isAutoSettingAmount = true;
+        amountController.clear();
+        _isAutoSettingAmount = false;
+      }
+      return;
+    }
+    if (!_amountEditedByUser) {
+      final targetAmount = double.tryParse(toAmountController.text.trim());
+      if (targetAmount == null) {
+        return;
+      }
+      final estimate = _ledger.tryConvertAmount(
+        amount: targetAmount,
+        fromCurrency: toCurrency,
+        toCurrency: currency,
+      );
+      _isAutoSettingAmount = true;
+      amountController.text = estimate?.toMoneyDecimal() ?? '';
+      _isAutoSettingAmount = false;
+    }
   }
 
   void _updateTransferEstimate({bool force = false}) {
