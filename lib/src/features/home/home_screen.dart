@@ -209,10 +209,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       await navigator.push<void>(MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('编辑货币与汇率')),
-          body: SettingsScreen(
-            repository: repository,
-            settingsController: widget.settingsController,
+          backgroundColor: Colors.transparent,
+          body: CompassBackground(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: CompassPageHeader(
+                      leading: CompassBackButton(),
+                      title: '编辑货币与汇率',
+                    ),
+                  ),
+                  Expanded(
+                    child: SettingsScreen(
+                      repository: repository,
+                      settingsController: widget.settingsController,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ));

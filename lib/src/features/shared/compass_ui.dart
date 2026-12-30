@@ -546,6 +546,7 @@ class CompassBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         visualDensity: VisualDensity.compact,
         style: IconButton.styleFrom(
           backgroundColor: Colors.transparent,

@@ -103,10 +103,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                         actions: isHistorical
                             ? const []
                             : [
-                                IconButton(
+                                CompassHeaderIconButton(
                                   tooltip: '编辑账户',
                                   onPressed: () => _editAccount(liveAccount),
-                                  icon: const Icon(Icons.edit_outlined),
+                                  icon: Icons.edit_outlined,
                                 ),
                               ],
                       ),
@@ -212,6 +212,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   label: reconciledMonth == null
                       ? '未标记对账'
                       : '已对账 $reconciledMonth',
+                  icon: reconciledMonth == null
+                      ? Icons.schedule_rounded
+                      : Icons.verified_outlined,
                   color: reconciledMonth == null
                       ? palette.textMuted
                       : palette.income,
@@ -898,7 +901,11 @@ class _AccountTransactionRow extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (planned)
-                      CompassStatusBadge(label: '预计', color: palette.warning),
+                      CompassStatusBadge(
+                        label: '预计',
+                        icon: Icons.schedule_rounded,
+                        color: palette.warning,
+                      ),
                   ],
                 ),
               ],
@@ -997,12 +1004,11 @@ class _SnapshotRow extends StatelessWidget {
     String money(double value) => compassMoney(value, currency: currency);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: compassSpace8),
+      padding: const EdgeInsets.all(compassSpace12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        color: palette.surfaceAlt.withValues(alpha: 0.72),
-        border: Border.all(color: palette.border, width: 0.8),
+        borderRadius: BorderRadius.circular(compassCompactCardRadius),
+        color: palette.surfaceAlt.withValues(alpha: 0.58),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1069,11 +1075,13 @@ class _MetricPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = financePaletteOf(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: compassSpace12,
+        vertical: compassSpace12,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: palette.surfaceAlt.withValues(alpha: 0.72),
-        border: Border.all(color: palette.border, width: 0.8),
+        borderRadius: BorderRadius.circular(compassControlRadius),
+        color: palette.surfaceAlt.withValues(alpha: 0.58),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

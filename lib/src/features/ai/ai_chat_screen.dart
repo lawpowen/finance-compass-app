@@ -352,16 +352,18 @@ class _ConversationState extends ConsumerState<_Conversation>
                             message: '返回', child: CompassBackButton()),
                         subtitle: subtitle,
                         actions: [
-                          IconButton(
+                          const SizedBox(width: compassSpace8),
+                          CompassHeaderIconButton(
                             tooltip: '历史对话',
-                            icon: const Icon(Icons.history_rounded),
+                            icon: Icons.history_rounded,
                             onPressed: ready || chat.threads.isNotEmpty
                                 ? _showHistory
                                 : null,
                           ),
-                          IconButton(
+                          const SizedBox(width: 6),
+                          CompassHeaderIconButton(
                             tooltip: '新建对话',
-                            icon: const Icon(Icons.add_comment_outlined),
+                            icon: Icons.add_comment_outlined,
                             onPressed: ready &&
                                     (chat.messages.isNotEmpty ||
                                         chat.activeThreadId != null)
@@ -373,15 +375,21 @@ class _ConversationState extends ConsumerState<_Conversation>
                                   }
                                 : null,
                           ),
-                          IconButton(
+                          const SizedBox(width: 6),
+                          CompassHeaderIconButton(
                             tooltip: '清空对话',
-                            icon: const Icon(Icons.delete_sweep_outlined),
+                            icon: Icons.delete_sweep_outlined,
                             onPressed: chat.messages.isEmpty ? null : _clear,
                           ),
-                          const CompassHelpButton(
-                            title: '账本分析口径',
-                            message:
-                                '回答使用服务器上最近一次同步的账本。助手可查询账本及解释计算口径，不能更改账目。对话会按账号保存在服务器中，重启或重新登录后可继续复用并查看历史记录。\n\n$_disclaimer',
+                          const SizedBox(width: 2),
+                          const SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: CompassHelpButton(
+                              title: '账本分析口径',
+                              message:
+                                  '回答使用服务器上最近一次同步的账本。助手可查询账本及解释计算口径，不能更改账目。对话会按账号保存在服务器中，重启或重新登录后可继续复用并查看历史记录。\n\n$_disclaimer',
+                            ),
                           ),
                         ],
                       ),
@@ -467,11 +475,13 @@ class _ConversationState extends ConsumerState<_Conversation>
                           child: Container(
                             key: const Key('ai-generating-status'),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
+                              horizontal: compassSpace12,
+                              vertical: compassSpace8,
+                            ),
                             decoration: BoxDecoration(
-                              color: palette.surfaceAlt,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: palette.border),
+                              color: palette.surfaceAlt.withValues(alpha: .72),
+                              borderRadius:
+                                  BorderRadius.circular(compassControlRadius),
                             ),
                             child: Row(
                               children: [
@@ -525,7 +535,7 @@ class _ConversationState extends ConsumerState<_Conversation>
                                       minimumSize: const Size(0, 32),
                                       side: BorderSide(color: palette.border),
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(18),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
                                     ),
                                     child: Text(
@@ -612,17 +622,18 @@ class _ConversationState extends ConsumerState<_Conversation>
   }
 
   Widget _composer(bool generating) {
-    final palette = financePaletteOf(context);
-    final isLiquidGlass = palette.glassHighlightColor != null;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: compassSpace8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: CompassCard(
-              radius: isLiquidGlass ? 24 : compassCardRadius,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              radius: compassCompactCardRadius,
+              padding: const EdgeInsets.symmetric(
+                horizontal: compassSpace12,
+                vertical: 2,
+              ),
               child: Focus(
                 onKeyEvent: (_, event) {
                   final enter = event.logicalKey == LogicalKeyboardKey.enter ||
@@ -656,7 +667,7 @@ class _ConversationState extends ConsumerState<_Conversation>
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: compassSpace8),
           if (generating)
             FilledButton.tonalIcon(
               onPressed: ref.read(aiChatProvider.notifier).stop,
@@ -668,6 +679,11 @@ class _ConversationState extends ConsumerState<_Conversation>
               valueListenable: _input,
               builder: (_, value, child) => IconButton.filled(
                 tooltip: '发送',
+                style: IconButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(compassControlRadius),
+                  ),
+                ),
                 onPressed: value.text.trim().isEmpty || _composing
                     ? null
                     : () => _send(),
@@ -757,9 +773,8 @@ class _MessageBubble extends StatelessWidget {
                           ? Colors.white.withValues(alpha: isDark ? .20 : .80)
                           : palette.border,
                     ),
-                    borderRadius: BorderRadius.circular(
-                      isLiquidGlass ? 20 : compassCardRadius,
-                    ),
+                    borderRadius:
+                        BorderRadius.circular(compassCompactCardRadius),
                   ),
                   child: content,
                 ),

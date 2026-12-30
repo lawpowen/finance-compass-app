@@ -141,10 +141,28 @@ class _CurrencyDisplayPageState extends ConsumerState<CurrencyDisplayPage> {
       context,
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('编辑货币与汇率')),
-          body: SettingsScreen(
-            repository: ledger,
-            settingsController: widget.settingsController,
+          backgroundColor: Colors.transparent,
+          body: CompassBackground(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: CompassPageHeader(
+                      leading: CompassBackButton(),
+                      title: '编辑货币与汇率',
+                    ),
+                  ),
+                  Expanded(
+                    child: SettingsScreen(
+                      repository: ledger,
+                      settingsController: widget.settingsController,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1494,13 +1512,25 @@ class _AppearanceLivePreview extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 8,
+            spacing: compassSpace8,
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              CompassStatusBadge(label: '收入 + 6,200', color: palette.income),
-              CompassStatusBadge(label: '支出 - 1,840', color: palette.expense),
-              CompassStatusBadge(label: '预算 82%', color: palette.warning),
+              CompassStatusBadge(
+                label: '收入 + 6,200',
+                icon: Icons.north_east_rounded,
+                color: palette.income,
+              ),
+              CompassStatusBadge(
+                label: '支出 - 1,840',
+                icon: Icons.south_east_rounded,
+                color: palette.expense,
+              ),
+              CompassStatusBadge(
+                label: '预算 82%',
+                icon: Icons.warning_amber_rounded,
+                color: palette.warning,
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1548,9 +1578,9 @@ class _AppearanceLivePreview extends StatelessWidget {
                             palette.cardTint.withValues(alpha: .72),
                           ]
                         : [
-                            Colors.white.withValues(alpha: .64),
-                            const Color(0xFFE6F4FF).withValues(alpha: .48),
-                            Colors.white.withValues(alpha: .58),
+                            Colors.white.withValues(alpha: .72),
+                            const Color(0xFFF6F8FB).withValues(alpha: .58),
+                            Colors.white.withValues(alpha: .66),
                           ],
                   ),
                   borderRadius: BorderRadius.circular(999),
@@ -1592,8 +1622,8 @@ class _AppearanceLivePreview extends StatelessWidget {
                                             : [
                                                 Colors.white
                                                     .withValues(alpha: .94),
-                                                const Color(0xFFD6EEFF)
-                                                    .withValues(alpha: .78),
+                                                const Color(0xFFF3F6FA)
+                                                    .withValues(alpha: .84),
                                               ],
                                       ),
                                       borderRadius: BorderRadius.circular(999),
