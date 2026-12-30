@@ -204,18 +204,39 @@ void main() {
     expect(find.byKey(const Key('theme-option-monochrome')), findsOneWidget);
     expect(find.byKey(const Key('theme-option-dopamine')), findsOneWidget);
     expect(find.byKey(const Key('theme-option-liquidGlass')), findsOneWidget);
-    for (final darkStyle in const [
+    final themeListScrollable = find.byType(Scrollable).first;
+    for (final style in const [
+      AppThemeStyle.brushedTitanium,
+      AppThemeStyle.warmEditorial,
+      AppThemeStyle.swissFintech,
       AppThemeStyle.obsidian,
       AppThemeStyle.midnightGlass,
+      AppThemeStyle.swissObsidian,
+      AppThemeStyle.deepEmerald,
+      AppThemeStyle.mintedNavy,
       AppThemeStyle.warmNight,
       AppThemeStyle.neonNight,
     ]) {
-      final option = find.byKey(Key('theme-option-${darkStyle.name}'));
-      await tester.ensureVisible(option);
+      final option = find.byKey(Key('theme-option-${style.name}'));
+      await tester.scrollUntilVisible(
+        option,
+        240,
+        scrollable: themeListScrollable,
+      );
       expect(option, findsOneWidget);
     }
-    await tester
-        .ensureVisible(find.byKey(const Key('theme-option-monochrome')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('theme-option-monochrome')),
+      -240,
+      scrollable: themeListScrollable,
+    );
+    await tester.scrollUntilVisible(
+      find.byTooltip('查看主题预览说明'),
+      -240,
+      scrollable: themeListScrollable,
+    );
+    await tester.ensureVisible(find.byTooltip('查看主题预览说明'));
+    await tester.pumpAndSettle();
     expect(find.text('墨绿'), findsNothing);
     expect(find.text('沉木'), findsNothing);
     expect(find.text(AppThemeStyle.dopamine.description), findsNothing);
@@ -229,21 +250,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.themeStyle, AppThemeStyle.monochrome);
 
+    await tester.scrollUntilVisible(
+      _themeLabel(AppThemeStyle.dopamine),
+      180,
+      scrollable: themeListScrollable,
+    );
+    await tester.ensureVisible(_themeLabel(AppThemeStyle.dopamine));
+    await tester.pumpAndSettle();
     await tester.tap(_themeLabel(AppThemeStyle.dopamine));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('效果预览 · 多巴胺'),
+      -240,
+      scrollable: themeListScrollable,
+    );
     expect(find.text('效果预览 · 多巴胺'), findsOneWidget);
     expect(controller.themeStyle, AppThemeStyle.monochrome);
 
+    await tester.scrollUntilVisible(
+      find.byType(CompassBackButton),
+      -240,
+      scrollable: themeListScrollable,
+    );
+    await tester.ensureVisible(find.byType(CompassBackButton));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(CompassBackButton));
     await tester.pumpAndSettle();
     expect(controller.themeStyle, AppThemeStyle.monochrome);
 
     await tester.tap(find.text('外观与主题'));
     await tester.pumpAndSettle();
+    final secondScrollable = find.byType(Scrollable).first;
     final midnightOption = find.byKey(const Key('theme-option-midnightGlass'));
-    await tester.ensureVisible(midnightOption);
+    await tester.scrollUntilVisible(
+      midnightOption,
+      240,
+      scrollable: secondScrollable,
+    );
+    await tester.ensureVisible(_themeLabel(AppThemeStyle.midnightGlass));
+    await tester.pumpAndSettle();
     await tester.tap(_themeLabel(AppThemeStyle.midnightGlass));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('效果预览 · 暗夜液态玻璃'),
+      -240,
+      scrollable: secondScrollable,
+    );
     expect(find.text('效果预览 · 暗夜液态玻璃'), findsOneWidget);
 
     final apply = find.widgetWithText(FilledButton, '应用主题');

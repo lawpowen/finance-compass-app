@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../shared/finance_amount_field.dart';
@@ -31,12 +33,17 @@ class AssetGoalsPage extends ConsumerWidget {
     final currentAssets = summaries.firstOrNull?.currentAssets ??
         activeRepository.totalAssetsAt(cutoff, includeCredit: false);
 
+    final sidePadding = math.max(
+      20.0,
+      (MediaQuery.sizeOf(context).width - compassSubpageMaxWidth) / 2,
+    );
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: CompassBackground(
         child: SafeArea(
           child: ListView(
-            padding: compassPagePadding,
+            padding: EdgeInsets.fromLTRB(sidePadding, 16, sidePadding, 32),
             children: [
               CompassPageHeader(
                 title: '资产目标',
@@ -46,33 +53,34 @@ class AssetGoalsPage extends ConsumerWidget {
                 leading: const CompassBackButton(),
                 actions: [
                   if (!historical)
-                    IconButton(
+                    CompassHeaderIconButton(
                       key: const Key('asset-goal-add'),
                       tooltip: '新增资产目标',
                       onPressed: () =>
                           _editGoal(context, ref, currency: currency),
-                      icon: const Icon(Icons.add_rounded),
+                      icon: Icons.add_rounded,
                     ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: compassSpace16),
               CompassCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(historical ? '截至当日总资产' : '当前总资产',
                         style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: compassSpace4),
                     Text(
                       compassMoney(currentAssets, currency: currency),
                       style: TextStyle(
-                        color: financePaletteOf(context).seed,
+                        color: financePaletteOf(context).textPrimary,
                         fontSize: 30,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: compassTabularFigures,
                       ),
                     ),
                     if (history.length > 1) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: compassSpace16),
                       CompassAreaChart(
                         values:
                             history.map((point) => point.totalAssets).toList(),
@@ -82,41 +90,29 @@ class AssetGoalsPage extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: compassSpace24),
               CompassSectionTitle(
                 '目标进度',
-                trailing: Text('${summaries.length} 个目标'),
+                trailing: Text(
+                  '${summaries.length} 个目标',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: compassSpace12),
               if (summaries.isEmpty)
-                CompassCard(
-                  child: Column(
-                    children: [
-                      const CompassIconBadge(
-                        icon: Icons.flag_outlined,
-                        size: 48,
-                        outlined: true,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text('还没有资产目标'),
-                      const SizedBox(height: 5),
-                      Text(
-                        '设定目标后，这里会显示进度和首次达成日期。',
-                        style: Theme.of(context).textTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                      if (!historical) ...[
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
+                CompassEmptyState(
+                  icon: Icons.flag_outlined,
+                  title: '还没有资产目标',
+                  subtitle: '设定目标后，这里会显示进度和首次达成日期。',
+                  action: !historical
+                      ? FilledButton.icon(
                           key: const Key('asset-goal-empty-add'),
                           onPressed: () =>
                               _editGoal(context, ref, currency: currency),
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('新增资产目标'),
-                        ),
-                      ],
-                    ],
-                  ),
+                        )
+                      : null,
                 )
               else
                 ...summaries.map(
@@ -321,29 +317,38 @@ class _AssetGoalCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: compassSpace16),
           if (!summary.valuationAvailable)
             const Text('缺少汇率，目标进度未估值。')
           else ...[
-            LinearProgressIndicator(
-              value: ratio,
-              minHeight: 9,
-              borderRadius: BorderRadius.circular(8),
-              color: summary.isReached
-                  ? financePaletteOf(context).seed
-                  : financePaletteOf(context).expense,
-              backgroundColor: financePaletteOf(context).border,
+            CompassDualProgressBar(
+              actualRatio: ratio,
+              alertThreshold: 1.0,
+              height: 6,
+              actualColor: summary.isReached
+                  ? financePaletteOf(context).income
+                  : financePaletteOf(context).seed,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: compassSpace12),
             Row(
               children: [
-                Text('${(summary.progressRatio * 100).toStringAsFixed(1)}%'),
+                CompassStatusBadge(
+                  label: '${(summary.progressRatio * 100).toStringAsFixed(1)}%',
+                  icon: summary.isReached
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.trending_up_rounded,
+                  color: summary.isReached
+                      ? financePaletteOf(context).income
+                      : financePaletteOf(context).seed,
+                ),
                 const Spacer(),
                 Text(
                   summary.isReached
                       ? '已达成${_reachedLabel(summary.reachedAt)}'
                       : '还差 ${compassMoney(remaining, currency: currency)}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFeatures: compassTabularFigures,
+                      ),
                 ),
               ],
             ),

@@ -1,7 +1,7 @@
 name: finance_app
 description: Personal finance tracker MVP for cross-platform use.
 publish_to: "none"
-version: 1.0.1+47
+version: 1.0.2+48
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -30,6 +30,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icons/themes/
   fonts:
     - family: MiSans
       fonts:

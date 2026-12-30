@@ -206,10 +206,10 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
                 actions: isHistorical
                     ? const []
                     : [
-                        IconButton(
+                        CompassHeaderIconButton(
                           tooltip: '编辑贷款',
                           onPressed: () => _editAccount(account),
-                          icon: const Icon(Icons.edit_outlined),
+                          icon: Icons.edit_outlined,
                         ),
                       ],
               ),
@@ -632,53 +632,76 @@ class _InstallmentRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-        key: Key('loan-installment-${installment.number}'),
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          border: Border.all(color: financePaletteOf(context).border),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _contractSummary(context),
-            if (records.isNotEmpty) ...[
-              const Divider(),
-              Text('还款流水', style: Theme.of(context).textTheme.labelMedium),
-              for (final record in records)
-                _LoanPaymentLine(
-                  key: Key('loan-payment-${record.transaction.id}'),
-                  record: record,
-                  payer: accountName(record.transaction.accountId),
-                  currency: currency,
-                  pending: record.transaction.transactionDate.isAfter(cutoff),
-                ),
-            ],
-          ],
-        ),
-      );
-
-  Widget _contractSummary(BuildContext context) => Row(
+  Widget build(BuildContext context) {
+    final palette = financePaletteOf(context);
+    return Container(
+      key: Key('loan-installment-${installment.number}'),
+      margin: const EdgeInsets.only(bottom: compassSpace8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: compassSpace12,
+        vertical: compassSpace12,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt.withValues(alpha: isPaid ? .42 : .64),
+        borderRadius: BorderRadius.circular(compassControlRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 36,
-            child: Text('#${installment.number}'),
+          _contractSummary(context),
+          if (records.isNotEmpty) ...[
+            const Divider(),
+            Text('还款流水', style: Theme.of(context).textTheme.labelMedium),
+            for (final record in records)
+              _LoanPaymentLine(
+                key: Key('loan-payment-${record.transaction.id}'),
+                record: record,
+                payer: accountName(record.transaction.accountId),
+                currency: currency,
+                pending: record.transaction.transactionDate.isAfter(cutoff),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _contractSummary(BuildContext context) {
+    final palette = financePaletteOf(context);
+    final statusColor = isPaid
+        ? palette.income
+        : (isPartial ? palette.warning : palette.textMuted);
+    final statusIcon = isPaid
+        ? Icons.check_circle_outline_rounded
+        : (isPartial ? Icons.timelapse_rounded : Icons.schedule_rounded);
+    return Row(
+      children: [
+        SizedBox(
+          width: 36,
+          child: Text(
+            '#${installment.number}',
+            style: const TextStyle(fontFeatures: compassTabularFigures),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${_date(installment.dueDate)} · $statusLabel',
-                  style: TextStyle(
-                    color: isPaid
-                        ? financePaletteOf(context).income
-                        : financePaletteOf(context).textMuted,
-                    fontWeight: isPaid ? FontWeight.w600 : FontWeight.w400,
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(statusIcon, size: 13, color: statusColor),
+                  const SizedBox(width: compassSpace4),
+                  Expanded(
+                    child: Text(
+                      '${_date(installment.dueDate)} · $statusLabel',
+                      style: TextStyle(
+                        color: statusColor,
+                        fontWeight: isPaid ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
                   ),
-                ),
+                ],
+              ),
                 if (isPartial)
                   Text(
                       '待付 ${formatMoney(remaining.payment, currency: currency)}'),
@@ -716,6 +739,7 @@ class _InstallmentRow extends StatelessWidget {
           ),
         ],
       );
+  }
 }
 
 class _LoanPaymentLine extends StatelessWidget {

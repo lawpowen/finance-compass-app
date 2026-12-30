@@ -170,39 +170,32 @@ class _CreditCardDetailScreenState
               EdgeInsets.fromLTRB(sidePadding, 12, sidePadding, 28),
             ),
             children: [
-              Row(
-                children: [
-                  const CompassBackButton(),
-                  const SizedBox(width: 14),
-                  const CompassIconBadge(
-                    icon: Icons.credit_card_rounded,
-                    size: 38,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      liveAccount.name,
-                      style: Theme.of(context).textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+              CompassPageHeader(
+                leading: const CompassBackButton(),
+                title: liveAccount.name,
+                subtitle:
+                    '信用卡 · ${liveAccount.currency} · 账单日 $statementDay日 / 还款日 $paymentDay日',
+                actions: [
                   if (!isHistoricalCutoff)
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_vert_rounded),
-                      onSelected: (value) {
-                        if (value == 'settings') {
-                          _editAccount(context, liveAccount);
-                        }
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'settings', child: Text('账户设置')),
-                      ],
+                    CompassHeaderButtonShell(
+                      child: PopupMenuButton<String>(
+                        tooltip: '更多操作',
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(Icons.more_vert_rounded, size: 20),
+                        onSelected: (value) {
+                          if (value == 'settings') {
+                            _editAccount(context, liveAccount);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'settings', child: Text('账户设置')),
+                        ],
+                      ),
                     ),
                 ],
               ),
               if (isHistoricalCutoff) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: compassSpace12),
                 _HistoricalCreditCardBanner(
                   cutoffDate: now,
                   onReturnCurrent: () => setState(() {
@@ -212,112 +205,120 @@ class _CreditCardDetailScreenState
                   }),
                 ),
               ],
-              const SizedBox(height: 24),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(display.amountLabel,
-                            style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              compassMoney(display.amount,
-                                  currency: liveAccount.currency),
-                              style: TextStyle(
+              const SizedBox(height: compassSpace16),
+              CompassCard(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(display.amountLabel,
+                              style: Theme.of(context).textTheme.bodySmall),
+                          const SizedBox(height: compassSpace8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                compassMoney(display.amount,
+                                    currency: liveAccount.currency),
+                                style: TextStyle(
+                                  color: display.color,
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: compassTabularFigures,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: compassSpace8),
+                          Wrap(
+                            spacing: compassSpace8,
+                            runSpacing: compassSpace4,
+                            children: [
+                              CompassStatusBadge(
+                                label: display.statusLabel,
+                                icon: display.dueNeedsAttention
+                                    ? Icons.error_outline_rounded
+                                    : Icons.check_circle_outline_rounded,
                                 color: display.color,
-                                fontSize: 30,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: compassTabularFigures,
                               ),
-                            ),
+                              if (liveRepository
+                                  .isCreditCardExcludedFromCashFunding(
+                                      liveAccount.id))
+                                CompassStatusBadge(
+                                  key: const Key(
+                                      'credit-card-deferred-funding-pill'),
+                                  label: '转卡结算',
+                                  icon: Icons.swap_horiz_rounded,
+                                  color:
+                                      Theme.of(context).colorScheme.secondary,
+                                ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            _StatusPill(
-                              label: display.statusLabel,
-                              color: display.color,
+                          if (!isSelectedStatement &&
+                              summary.openStatements.length > 1) ...[
+                            const SizedBox(height: compassSpace8),
+                            Text(
+                              '其余已出账待还 ${compassMoney(summary.openStatements.skip(1).fold<double>(0, (sum, bill) => sum + bill.amount), currency: liveAccount.currency)}',
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
-                            if (liveRepository
-                                .isCreditCardExcludedFromCashFunding(
-                                    liveAccount.id))
-                              _StatusPill(
-                                key: const Key(
-                                    'credit-card-deferred-funding-pill'),
-                                label: '转卡结算',
-                                color: Theme.of(context).colorScheme.secondary,
-                              ),
                           ],
-                        ),
-                        if (!isSelectedStatement &&
-                            summary.openStatements.length > 1)
-                          Text(
-                            '其余已出账待还 ${compassMoney(summary.openStatements.skip(1).fold<double>(0, (sum, bill) => sum + bill.amount), currency: liveAccount.currency)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  SizedBox(
-                    width: 112,
-                    child: Column(
-                      children: [
-                        CompassPrimaryButton(
-                          key: const Key('record-credit-card-repayment'),
-                          label: display.paymentActionLabel,
-                          height: 42,
-                          onPressed: liveAccount.isActive &&
-                                  display.canRepay &&
-                                  !isHistoricalCutoff
-                              ? () => _addRepayment(
-                                    context,
-                                    liveRepository,
-                                    liveAccount,
-                                    // A cleared cycle may still carry debt
-                                    // billed in later cycles; suggest it.
-                                    display.amount > 0.005
-                                        ? display.amount
-                                        : usageAmount,
-                                  )
-                              : null,
-                        ),
-                        const SizedBox(height: 10),
-                        OutlinedButton(
-                          key: const Key('credit-card-statement-picker'),
-                          onPressed: () => _selectStatementPeriod(
-                            context,
-                            liveRepository,
-                            liveAccount,
-                            currentPeriod,
-                            unpaidPeriod,
-                            now,
-                            scopedTransactions,
+                    const SizedBox(width: compassSpace12),
+                    SizedBox(
+                      width: 112,
+                      child: Column(
+                        children: [
+                          CompassPrimaryButton(
+                            key: const Key('record-credit-card-repayment'),
+                            label: display.paymentActionLabel,
+                            height: 42,
+                            onPressed: liveAccount.isActive &&
+                                    display.canRepay &&
+                                    !isHistoricalCutoff
+                                ? () => _addRepayment(
+                                      context,
+                                      liveRepository,
+                                      liveAccount,
+                                      // A cleared cycle may still carry debt
+                                      // billed in later cycles; suggest it.
+                                      display.amount > 0.005
+                                          ? display.amount
+                                          : usageAmount,
+                                    )
+                                : null,
                           ),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(42),
-                            foregroundColor: financePaletteOf(context).seed,
+                          const SizedBox(height: compassSpace8),
+                          OutlinedButton(
+                            key: const Key('credit-card-statement-picker'),
+                            onPressed: () => _selectStatementPeriod(
+                              context,
+                              liveRepository,
+                              liveAccount,
+                              currentPeriod,
+                              unpaidPeriod,
+                              now,
+                              scopedTransactions,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(42),
+                              foregroundColor: financePaletteOf(context).seed,
+                            ),
+                            child: const Text('查看账单'),
                           ),
-                          child: const Text('查看账单'),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 24),
-              compassHairline,
-              const SizedBox(height: 22),
+              const SizedBox(height: compassSpace16),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: CompassHelpHeading(
@@ -1098,28 +1099,6 @@ class _PurchaseRow extends StatelessWidget {
       child: content,
     );
   }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({super.key, required this.label, required this.color});
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .2),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: color,
-            fontSize: 11,
-          ),
-        ),
-      );
 }
 
 class _PresentedPurchase {

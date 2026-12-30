@@ -303,10 +303,28 @@ class SettingsV2Screen extends StatelessWidget {
       '通知与提醒' => NotificationsPage(repository: repository),
       '智能分析与网关' => AiGatewayPage(repository: repository),
       _ => Scaffold(
-          appBar: AppBar(title: Text(title)),
-          body: SettingsScreen(
-            repository: repository,
-            settingsController: settingsController,
+          backgroundColor: Colors.transparent,
+          body: CompassBackground(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: CompassPageHeader(
+                      leading: const CompassBackButton(),
+                      title: title,
+                    ),
+                  ),
+                  Expanded(
+                    child: SettingsScreen(
+                      repository: repository,
+                      settingsController: settingsController,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
     };
@@ -405,137 +423,155 @@ class _FinanceCompassAboutPageState extends State<FinanceCompassAboutPage> {
             ? '正在切换到新版本…'
             : _statusMessage ??
                 (kIsWeb ? '手动向服务器请求检查是否有新版本。' : '当前为本地安装版本，请通过安装包更新。');
+    final palette = financePaletteOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('关于 Finance Compass')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: compassScrollPadding(context, compassPagePadding),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Finance Compass',
-                    style: textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text('当前版本 $_financeVersionDisplay'),
-                  const SizedBox(height: 12),
-                  if (widget.syncing)
-                    const Card(
-                      child: ListTile(
-                        leading: Icon(Icons.cloud_done_outlined),
-                        title: Text('自托管账本'),
-                        trailing: CompassHelpButton(
-                          title: '自托管账本',
-                          message:
-                              '已登录设备共享同一账本。退出后可切换到独立的离线本地账本，也可以下载 JSON 备份。',
-                        ),
+      backgroundColor: Colors.transparent,
+      body: CompassBackground(
+        child: SizedBox.expand(
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: compassScrollPadding(context, compassPagePadding),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const CompassPageHeader(
+                        leading: CompassBackButton(),
+                        title: '关于 Finance Compass',
+                        subtitle: '当前版本 $_financeVersionDisplay',
                       ),
-                    )
-                  else ...[
-                    const Card(
-                      child: ListTile(
-                        leading: Icon(Icons.shield_outlined),
-                        title: Text('本机账本'),
-                        trailing: CompassHelpButton(
-                          title: '本机账本',
-                          message: '财务资料保存在本机。导出或分享由你主动发起。',
+                      const SizedBox(height: compassSpace16),
+                      CompassCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: compassSpace16,
+                          vertical: compassSpace8,
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Card(
-                      child: ListTile(
-                        leading: Icon(Icons.language_outlined),
-                        title: Text('Web 离线本地模式'),
-                        trailing: CompassHelpButton(
-                          title: 'Web 离线本地模式',
-                          message:
-                              '账本保存在当前浏览器，各设备独立使用。清除网站数据会删除本地账本，请定期导出 JSON。',
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.system_update_alt_rounded),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  '版本更新',
-                                  style: textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        child: Column(
+                          children: [
+                            if (widget.syncing)
+                              ListTile(
+                                leading: CompassIconBadge(
+                                  icon: Icons.cloud_done_outlined,
+                                  color: palette.income,
+                                  size: 36,
+                                ),
+                                title: const Text('自托管账本'),
+                                trailing: const CompassHelpButton(
+                                  title: '自托管账本',
+                                  message:
+                                      '已登录设备共享同一账本。退出后可切换到独立的离线本地账本，也可以下载 JSON 备份。',
+                                ),
+                              )
+                            else ...[
+                              ListTile(
+                                leading: CompassIconBadge(
+                                  icon: Icons.shield_outlined,
+                                  color: palette.seed,
+                                  size: 36,
+                                ),
+                                title: const Text('本机账本'),
+                                trailing: const CompassHelpButton(
+                                  title: '本机账本',
+                                  message: '财务资料保存在本机。导出或分享由你主动发起。',
+                                ),
+                              ),
+                              compassHairline,
+                              ListTile(
+                                leading: CompassIconBadge(
+                                  icon: Icons.language_outlined,
+                                  color: palette.textMuted,
+                                  size: 36,
+                                ),
+                                title: const Text('Web 离线本地模式'),
+                                trailing: const CompassHelpButton(
+                                  title: 'Web 离线本地模式',
+                                  message:
+                                      '账本保存在当前浏览器，各设备独立使用。清除网站数据会删除本地账本，请定期导出 JSON。',
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(statusText, style: textTheme.bodyMedium),
-                          const SizedBox(height: 12),
-                          if (_checkStatus == PwaUpdateCheckStatus.ready) ...[
-                            FilledButton.icon(
-                              onPressed: _applying ? null : _applyUpdate,
-                              icon: const Icon(Icons.download_done_rounded),
-                              label: const Text('立即更新'),
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed:
-                                  _checking || _applying ? null : _checkForUpdate,
-                              child: const Text('重新检查'),
-                            ),
-                          ] else if (_checkStatus ==
-                              PwaUpdateCheckStatus.reloadNeeded) ...[
-                            FilledButton.icon(
-                              onPressed: _reloadPage,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('立即刷新加载新版'),
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed: _checking ? null : _checkForUpdate,
-                              child: const Text('重新检查'),
-                            ),
-                          ] else
-                            FilledButton.icon(
-                              onPressed: _checking ? null : _checkForUpdate,
-                              icon: _checking
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.refresh_rounded),
-                              label: Text(_checking ? '正在检查…' : '检查新版本'),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: compassSpace16),
+                      CompassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                CompassIconBadge(
+                                  icon: Icons.system_update_alt_rounded,
+                                  color: palette.seed,
+                                  size: 36,
+                                ),
+                                const SizedBox(width: compassSpace12),
+                                Expanded(
+                                  child: Text(
+                                    '版本更新',
+                                    style: textTheme.titleMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: compassSpace12),
+                            Text(statusText, style: textTheme.bodyMedium),
+                            const SizedBox(height: compassSpace16),
+                            if (_checkStatus == PwaUpdateCheckStatus.ready) ...[
+                              FilledButton.icon(
+                                onPressed: _applying ? null : _applyUpdate,
+                                icon: const Icon(Icons.download_done_rounded),
+                                label: const Text('立即更新'),
+                              ),
+                              const SizedBox(height: compassSpace8),
+                              OutlinedButton(
+                                onPressed: _checking || _applying
+                                    ? null
+                                    : _checkForUpdate,
+                                child: const Text('重新检查'),
+                              ),
+                            ] else if (_checkStatus ==
+                                PwaUpdateCheckStatus.reloadNeeded) ...[
+                              FilledButton.icon(
+                                onPressed: _reloadPage,
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('立即刷新加载新版'),
+                              ),
+                              const SizedBox(height: compassSpace8),
+                              OutlinedButton(
+                                onPressed: _checking ? null : _checkForUpdate,
+                                child: const Text('重新检查'),
+                              ),
+                            ] else
+                              FilledButton.icon(
+                                onPressed: _checking ? null : _checkForUpdate,
+                                icon: _checking
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.refresh_rounded),
+                                label: Text(_checking ? '正在检查…' : '检查新版本'),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: compassSpace12),
+                      TextButton(
+                        onPressed: () => showLicensePage(
+                          context: context,
+                          applicationName: 'Finance Compass',
+                        ),
+                        child: const Text('授权信息'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () => showLicensePage(
-                      context: context,
-                      applicationName: 'Finance Compass',
-                    ),
-                    child: const Text('授权信息'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -572,8 +608,15 @@ class _SettingsSearchDelegate extends SearchDelegate<void> {
       '黑白极简',
       '多巴胺',
       '苹果液态玻璃',
+      '矿石液态玻璃',
+      '钛金属仪表',
+      '暖陶纸感',
+      '极简金融',
       '暗夜极简',
       '暗夜液态玻璃',
+      '瑞士黑金',
+      '翡翠深青',
+      '深海铸币',
       '暖夜护眼',
       '暗夜多巴胺',
       'theme',
