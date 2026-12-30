@@ -1434,19 +1434,43 @@ class _AppearanceLivePreview extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final actionColor = palette.resolvedPrimaryAction;
     final isDark = style.isDark;
+    final iconAsset = style.themeIconAsset;
     return CompassCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(compassSpace16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              if (iconAsset != null) ...[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: palette.border.withValues(alpha: .8),
+                      width: 0.75,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset(
+                    iconAsset,
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        Icon(Icons.explore_outlined, color: palette.seed),
+                  ),
+                ),
+                const SizedBox(width: compassSpace12),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('效果预览 · ${style.label}', style: textTheme.bodySmall),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: compassSpace4),
                     Text(
                       compassMoney(28450, currency: baseCurrency, decimals: 0),
                       style: TextStyle(
@@ -1459,52 +1483,21 @@ class _AppearanceLivePreview extends StatelessWidget {
                   ],
                 ),
               ),
-              compassGlassHighlight(
-                color: palette.glassHighlightColor,
-                borderRadius: BorderRadius.circular(12),
-                intensity: .55,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: palette.glassHighlightColor != null
-                        ? null
-                        : actionColor,
-                    gradient: palette.glassHighlightColor != null
-                        ? LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: isDark
-                                ? [
-                                    Color.lerp(actionColor, Colors.white, .20)!,
-                                    actionColor,
-                                  ]
-                                : [const Color(0xFF1E8AE8), actionColor],
-                            stops: const [0.0, 0.5],
-                          )
-                        : null,
-                    boxShadow: palette.glassHighlightColor != null &&
-                            !compassIsCpuSoftwareWeb
-                        ? [
-                            BoxShadow(
-                              color: actionColor.withValues(alpha: .32),
-                              blurRadius: 14,
-                              spreadRadius: -3,
-                              offset: const Offset(0, 6),
-                            ),
-                          ]
-                        : null,
-                    borderRadius: BorderRadius.circular(
-                      palette.glassHighlightColor != null ? 12 : 10,
-                    ),
-                  ),
-                  child: Text(
-                    '记账',
-                    style: TextStyle(
-                      color: financeForegroundOn(actionColor),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: compassSpace12,
+                  vertical: compassSpace8,
+                ),
+                decoration: BoxDecoration(
+                  color: actionColor,
+                  borderRadius: BorderRadius.circular(compassControlRadius),
+                ),
+                child: Text(
+                  '记账',
+                  style: TextStyle(
+                    color: financeForegroundOn(actionColor),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -1679,10 +1672,9 @@ class _ThemeOptionCard extends StatelessWidget {
       ...?optionPalette.donutColors?.take(2),
     ];
     final activeGlass = activePalette.glassHighlightColor != null;
+    final iconAsset = style.themeIconAsset;
     return CompassCard(
       padding: EdgeInsets.zero,
-      // Liquid Glass keeps option rows translucent (null => diagonal glass
-      // fill) and tints the previewed one with a frosted selection lens.
       color: previewSelected
           ? (activeGlass
               ? (activePalette.selectedSurface ?? activePalette.surfaceAlt)
@@ -1695,58 +1687,135 @@ class _ThemeOptionCard extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         key: Key('theme-option-${style.name}'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        padding: const EdgeInsets.symmetric(
+          horizontal: compassSpace16,
+          vertical: compassSpace12,
+        ),
         child: Row(
           children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+            if (iconAsset != null)
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: activePalette.border.withValues(alpha: .8),
+                    width: 0.75,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset(
+                  iconAsset,
+                  width: 40,
+                  height: 40,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Icon(
+                    Icons.explore_outlined,
+                    size: 20,
+                    color: optionPalette.seed,
+                  ),
+                ),
+              )
+            else
+              Container(
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: optionPalette.background,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: activePalette.border.withValues(alpha: .8),
+                    width: 0.75,
+                  ),
+                ),
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.center,
+                  runAlignment: WrapAlignment.center,
                   children: [
                     for (final swatch in swatches.take(4))
                       Container(
-                        width: 13,
-                        height: 13,
-                        margin: const EdgeInsets.only(right: 4),
+                        width: 10,
+                        height: 10,
                         decoration: BoxDecoration(
                           color: swatch,
                           shape: BoxShape.circle,
-                          border: Border.all(color: activePalette.border),
+                          border: Border.all(
+                            color: activePalette.border.withValues(alpha: .6),
+                            width: 0.5,
+                          ),
                         ),
                       ),
                   ],
                 ),
-              ],
-            ),
-            const SizedBox(width: 10),
+              ),
+            const SizedBox(width: compassSpace12),
             Expanded(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    style.label,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Wrap(
+                    spacing: compassSpace8,
+                    runSpacing: compassSpace4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        style.label,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      CompassStatusBadge(
+                        label: style.isDark ? '深色' : '浅色',
+                        icon: style.isDark
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                        color: activePalette.textMuted,
+                      ),
+                      if (currentlyApplied)
+                        CompassStatusBadge(
+                          label: '当前使用',
+                          icon: Icons.check_circle_outline_rounded,
+                          color: activePalette.income,
+                        ),
+                    ],
                   ),
-                  CompassStatusBadge(
-                    label: style.isDark ? '深色' : '浅色',
-                    color: activePalette.textMuted,
+                  const SizedBox(height: compassSpace4),
+                  Row(
+                    children: [
+                      for (final swatch in swatches.take(4))
+                        Container(
+                          width: 10,
+                          height: 10,
+                          margin: const EdgeInsets.only(right: 5),
+                          decoration: BoxDecoration(
+                            color: swatch,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: activePalette.border.withValues(alpha: .7),
+                              width: 0.5,
+                            ),
+                          ),
+                        ),
+                      if (iconAsset != null) ...[
+                        const SizedBox(width: compassSpace4),
+                        Text(
+                          '配套图标',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
                   ),
-                  if (currentlyApplied)
-                    CompassStatusBadge(
-                      label: '当前使用',
-                      color: activePalette.income,
-                    ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: compassSpace8),
             Icon(
               previewSelected
                   ? Icons.check_circle_rounded
                   : Icons.radio_button_unchecked_rounded,
+              size: 20,
               color: previewSelected
                   ? activePalette.seed
                   : activePalette.textMuted,

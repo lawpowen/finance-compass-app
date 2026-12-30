@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/platform/web_favicon.dart';
 import 'core/settings/app_settings_controller.dart';
 import 'core/theme/finance_theme.dart';
 import 'features/home/home_screen.dart';
@@ -26,6 +27,7 @@ class FinanceApp extends ConsumerWidget {
     return AnimatedBuilder(
       animation: settingsController,
       builder: (context, _) {
+        syncWebThemeFavicon(settingsController.themeStyle);
         return MaterialApp(
           title: 'Finance Compass',
           navigatorKey: navigatorKey,

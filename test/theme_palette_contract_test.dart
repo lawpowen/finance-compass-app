@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-      'selectableStyles and normalize expose all 7 active light and dark themes',
+      'selectableStyles and normalize expose all 13 active light and dark themes',
       () {
     expect(
       AppThemeStyle.selectableStyles,
@@ -14,28 +14,41 @@ void main() {
         AppThemeStyle.monochrome,
         AppThemeStyle.dopamine,
         AppThemeStyle.liquidGlass,
+        AppThemeStyle.brushedTitanium,
+        AppThemeStyle.warmEditorial,
+        AppThemeStyle.swissFintech,
         AppThemeStyle.obsidian,
         AppThemeStyle.midnightGlass,
+        AppThemeStyle.swissObsidian,
+        AppThemeStyle.deepEmerald,
+        AppThemeStyle.mintedNavy,
         AppThemeStyle.warmNight,
         AppThemeStyle.neonNight,
       ],
     );
     expect(AppThemeStyle.dopamine.isDark, isFalse);
     expect(AppThemeStyle.liquidGlass.isDark, isFalse);
+    expect(AppThemeStyle.brushedTitanium.isDark, isFalse);
+    expect(AppThemeStyle.warmEditorial.isDark, isFalse);
+    expect(AppThemeStyle.swissFintech.isDark, isFalse);
     expect(AppThemeStyle.obsidian.isDark, isTrue);
     expect(AppThemeStyle.midnightGlass.isDark, isTrue);
+    expect(AppThemeStyle.swissObsidian.isDark, isTrue);
+    expect(AppThemeStyle.deepEmerald.isDark, isTrue);
+    expect(AppThemeStyle.mintedNavy.isDark, isTrue);
     expect(AppThemeStyle.warmNight.isDark, isTrue);
     expect(AppThemeStyle.neonNight.isDark, isTrue);
-    expect(AppThemeStyle.normalize('dopamine'), AppThemeStyle.dopamine);
-    expect(AppThemeStyle.normalize('liquidGlass'), AppThemeStyle.liquidGlass);
-    expect(AppThemeStyle.normalize('monochrome'), AppThemeStyle.monochrome);
-    expect(AppThemeStyle.normalize('obsidian'), AppThemeStyle.obsidian);
-    expect(
-      AppThemeStyle.normalize('midnightGlass'),
-      AppThemeStyle.midnightGlass,
-    );
-    expect(AppThemeStyle.normalize('warmNight'), AppThemeStyle.warmNight);
-    expect(AppThemeStyle.normalize('neonNight'), AppThemeStyle.neonNight);
+    for (final style in AppThemeStyle.selectableStyles) {
+      expect(AppThemeStyle.normalize(style.name), style);
+    }
+    expect(AppThemeStyle.liquidGlass.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.swissObsidian.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.deepEmerald.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.brushedTitanium.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.warmEditorial.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.midnightGlass.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.swissFintech.themeIconAsset, isNotNull);
+    expect(AppThemeStyle.mintedNavy.themeIconAsset, isNotNull);
     expect(AppThemeStyle.normalize('abyss'), AppThemeStyle.monochrome);
     expect(AppThemeStyle.normalize('darkWood'), AppThemeStyle.monochrome);
     expect(AppThemeStyle.normalize(null), AppThemeStyle.monochrome);
