@@ -231,7 +231,9 @@ class _FinanceSyncGateState extends State<FinanceSyncGate> {
             snapshot: remote.snapshot,
             cachedAt: DateTime.now().toUtc(),
           ))
-          .catchError((_) {}));
+          .catchError((Object error) {
+            debugPrint('Offline ledger cache write failed: $error');
+          }));
       final restored = await _outbox.read(remote.accountId, remote.username);
       openingDatabase = await (widget.databaseOpener ?? openSyncDatabase)();
       final repository = await FinanceRepository.load(openingDatabase);

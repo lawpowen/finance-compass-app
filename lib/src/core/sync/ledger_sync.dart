@@ -828,8 +828,10 @@ class LedgerSyncSession extends ChangeNotifier {
       _checkActive();
       return run();
     });
-    _localTail =
-        result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _localTail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {}, // queue-tail-isolate: caller awaits result
+    );
     return result;
   }
 

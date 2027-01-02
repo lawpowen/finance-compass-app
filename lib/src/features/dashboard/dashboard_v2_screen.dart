@@ -188,13 +188,23 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
       }
       budgetAlerts.sort((a, b) => b.rate.compareTo(a.rate));
     }
-    final recentActualTransactions = repository.transactions
-        .where((item) =>
-            item.status != TransactionStatus.planned &&
-            !item.transactionDate.isAfter(todayCutoff))
-        .toList()
-      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
-    final recentItems = recentActualTransactions.take(4).toList();
+    final recentItems = <FinanceTransaction>[];
+    for (final item in repository.transactionsByDateDesc) {
+      if (item.status != TransactionStatus.planned &&
+          !item.transactionDate.isAfter(todayCutoff)) {
+        recentItems.add(item);
+        if (recentItems.length == 4) break;
+      }
+    }
+    final notifications = _buildNotificationHistory(
+      repository: repository,
+      now: now,
+      today: today,
+      baseCurrency: repository.baseCurrency,
+      activeReminders: activeReminders,
+      closingCards: closingCards,
+      budgetAlerts: budgetAlerts,
+    );
 
     return _cachedData = _DashboardViewData(
       repository: repository,
@@ -229,6 +239,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
       forecastDelta: forecastDelta,
       budgetAlerts: budgetAlerts,
       recentItems: recentItems,
+      notifications: notifications,
     );
   }
 
@@ -264,15 +275,7 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
     final budgetAlerts = data.budgetAlerts;
     final recentItems = data.recentItems;
 
-    final notifications = _buildNotificationHistory(
-      repository: repository,
-      now: now,
-      today: today,
-      baseCurrency: baseCurrency,
-      activeReminders: activeReminders,
-      closingCards: closingCards,
-      budgetAlerts: budgetAlerts,
-    );
+    final notifications = data.notifications;
     final isLiquidGlass = palette.glassHighlightColor != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1027,7 +1030,9 @@ class _DashboardV2ScreenState extends ConsumerState<DashboardV2Screen> {
       if (decoded is List && decoded.length == defaults.length) {
         return decoded.map((value) => value == true).toList();
       }
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('Invalid notification preferences JSON; using defaults: $error');
+    }
     return List<bool>.from(defaults);
   }
 
@@ -1837,13 +1842,19 @@ List<_NotificationHistoryItem> _buildNotificationHistory({
   }
   final windowStart = today.subtract(const Duration(days: 30));
   final windowEnd = today.add(const Duration(days: 14));
-  final plannedBills = repository.transactions
-      .where((tx) =>
-          tx.status == TransactionStatus.planned &&
+  final plannedBills = <FinanceTransaction>[];
+  for (var month = DateTime(windowStart.year, windowStart.month);
+      !month.isAfter(DateTime(windowEnd.year, windowEnd.month));
+      month = DateTime(month.year, month.month + 1)) {
+    for (final tx in repository.transactionsForMonth(monthKeyFromDate(month))) {
+      if (tx.status == TransactionStatus.planned &&
           !tx.transactionDate.isBefore(windowStart) &&
-          !tx.transactionDate.isAfter(windowEnd))
-      .toList()
-    ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+          !tx.transactionDate.isAfter(windowEnd)) {
+        plannedBills.add(tx);
+      }
+    }
+  }
+  plannedBills.sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
   for (final tx in plannedBills.take(8)) {
     final catName =
         tx.categoryId == null ? '预计交易' : repository.categoryName(tx.categoryId!);
@@ -2063,6 +2074,7 @@ class _DashboardViewData {
     required this.forecastDelta,
     required this.budgetAlerts,
     required this.recentItems,
+    required this.notifications,
   });
 
   final FinanceRepository repository;
@@ -2104,4 +2116,5 @@ class _DashboardViewData {
         double rate,
       })> budgetAlerts;
   final List<FinanceTransaction> recentItems;
+  final List<_NotificationHistoryItem> notifications;
 }

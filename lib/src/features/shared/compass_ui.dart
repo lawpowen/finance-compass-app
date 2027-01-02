@@ -677,15 +677,17 @@ class CompassCard extends StatelessWidget {
       child: card,
     );
     if (usesBackdropBlur) {
-      final blurred = ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: palette.cardBlurSigma,
-            sigmaY: palette.cardBlurSigma,
-            tileMode: TileMode.clamp,
+      final blurred = RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: palette.cardBlurSigma,
+              sigmaY: palette.cardBlurSigma,
+              tileMode: TileMode.clamp,
+            ),
+            child: highlightedCard,
           ),
-          child: highlightedCard,
         ),
       );
       if (glassShadowColor != null) {

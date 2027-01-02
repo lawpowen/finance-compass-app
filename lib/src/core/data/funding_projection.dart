@@ -26,6 +26,7 @@ class CreditCardPaymentReminder {
 List<CreditCardPaymentReminder> buildCreditCardPaymentReminders({
   required Iterable<Account> accounts,
   required List<FinanceTransaction> transactions,
+  List<FinanceTransaction> Function(String accountId)? transactionsForAccount,
   required DateTime asOf,
   required double Function(String, DateTime) balanceAt,
   required double Function(double, String) convertToBase,
@@ -35,18 +36,28 @@ List<CreditCardPaymentReminder> buildCreditCardPaymentReminders({
       if (a.isActive && a.accountType == AccountType.creditCard) a,
   ];
   if (activeCards.isEmpty) return const [];
-  final cardIds = {for (final card in activeCards) card.id};
   final byCard = <String, List<FinanceTransaction>>{};
-  for (final tx in transactions) {
-    if (!tx.affectsBalance) continue;
-    if (cardIds.contains(tx.accountId)) {
-      (byCard[tx.accountId] ??= []).add(tx);
+  if (transactionsForAccount != null) {
+    for (final card in activeCards) {
+      final cardTxs = [
+        for (final tx in transactionsForAccount(card.id))
+          if (tx.affectsBalance) tx,
+      ];
+      if (cardTxs.isNotEmpty) byCard[card.id] = cardTxs;
     }
-    if (tx.type == TransactionType.transfer &&
-        tx.toAccountId != null &&
-        tx.toAccountId != tx.accountId &&
-        cardIds.contains(tx.toAccountId)) {
-      (byCard[tx.toAccountId!] ??= []).add(tx);
+  } else {
+    final cardIds = {for (final card in activeCards) card.id};
+    for (final tx in transactions) {
+      if (!tx.affectsBalance) continue;
+      if (cardIds.contains(tx.accountId)) {
+        (byCard[tx.accountId] ??= []).add(tx);
+      }
+      if (tx.type == TransactionType.transfer &&
+          tx.toAccountId != null &&
+          tx.toAccountId != tx.accountId &&
+          cardIds.contains(tx.toAccountId)) {
+        (byCard[tx.toAccountId!] ??= []).add(tx);
+      }
     }
   }
   final result = <CreditCardPaymentReminder>[];
@@ -143,6 +154,7 @@ class _CardFundingWindow {
     required this.includePlanned,
     required Iterable<Account> accounts,
     required Iterable<FinanceTransaction> transactions,
+    List<FinanceTransaction> Function(String accountId)? transactionsForAccount,
     Set<String> excludedCardIds = const {},
     required this.balanceAt,
     required this.convertToBase,
@@ -155,16 +167,25 @@ class _CardFundingWindow {
           for (final a in accounts)
             if (a.effectiveReportGroup == ReportGroup.cash) a.id,
         } {
-    for (final tx in transactions) {
-      if (_cards.containsKey(tx.accountId)) {
-        (_ledger[tx.accountId] ??= []).add(tx);
+    if (transactionsForAccount != null) {
+      for (final cardId in _cards.keys) {
+        final items = transactionsForAccount(cardId);
+        if (items.isNotEmpty) {
+          _ledger[cardId] = items;
+        }
       }
-      final target = tx.toAccountId;
-      if (tx.type == TransactionType.transfer &&
-          target != null &&
-          target != tx.accountId &&
-          _cards.containsKey(target)) {
-        (_ledger[target] ??= []).add(tx);
+    } else {
+      for (final tx in transactions) {
+        if (_cards.containsKey(tx.accountId)) {
+          (_ledger[tx.accountId] ??= []).add(tx);
+        }
+        final target = tx.toAccountId;
+        if (tx.type == TransactionType.transfer &&
+            target != null &&
+            target != tx.accountId &&
+            _cards.containsKey(target)) {
+          (_ledger[target] ??= []).add(tx);
+        }
       }
     }
   }

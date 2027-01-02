@@ -29,7 +29,8 @@ Future<void> repairLegacyAccountReportGroups(DatabaseConnectionUser db) async {
     );
   }
   await db.customStatement(
-    'INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)',
+    'INSERT INTO app_meta (key, value) VALUES (?, ?) '
+    'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     [key, 'true'],
   );
 }

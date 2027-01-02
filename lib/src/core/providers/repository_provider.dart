@@ -52,7 +52,9 @@ class FinanceRepositoryNotifier extends AsyncNotifier<FinanceRepository> {
 
   Future<T> _serializeLocal<T>(Future<T> Function() action) {
     final completer = Completer<T>();
-    final run = _localMutationTail.catchError((_) {}).then((_) async {
+    final run = _localMutationTail
+        .catchError((_) {}) // queue-tail-isolate: caller receives error via completer
+        .then((_) async {
       try {
         completer.complete(await action());
       } catch (error, stackTrace) {

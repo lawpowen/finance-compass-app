@@ -238,6 +238,9 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate)),
   );
 
+  /// All transactions sorted newest first (cached per repository revision).
+  List<FinanceTransaction> get transactionsByDateDesc => _transactionsByDateDesc;
+
   /// Transactions whose transactionDate falls in [monthKey] (`YYYY-MM`),
   /// sorted newest first.
   List<FinanceTransaction> transactionsForMonth(String monthKey) =>
@@ -247,6 +250,8 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   final _assetHistoryCache = <(int, bool), List<AssetGoalHistoryPoint>>{};
   final _assetGoalSummariesCache = <int, List<AssetGoalProgressSummary>>{};
   final _defaultMonthlyCashFlowCache = <String, CashFlowSummary>{};
+  final _monthlyFundingNeedCache = <(String, bool, int), MonthlyFundingNeed>{};
+  final _creditCardRemindersCache = <int, List<CreditCardPaymentReminder>>{};
   final _monthTotalsCache = <String,
       ({
         double income,
@@ -1080,13 +1085,21 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       59,
       999,
     );
-    return _transactions.where((transaction) {
-      final date = transaction.transactionDate;
-      return !date.isBefore(start) && !date.isAfter(end);
-    }).fold<double>(
-      0,
-      (sum, transaction) => sum + _actualCashFlowDelta(transaction),
-    );
+    if (end.isBefore(start)) return 0;
+    var sum = 0.0;
+    for (var month = DateTime(start.year, start.month);
+        !month.isAfter(DateTime(end.year, end.month));
+        month = DateTime(month.year, month.month + 1)) {
+      final bucket = _transactionsByMonth[_monthKey(month)];
+      if (bucket == null || bucket.isEmpty) continue;
+      for (final transaction in bucket) {
+        final date = transaction.transactionDate;
+        if (!date.isBefore(start) && !date.isAfter(end)) {
+          sum += _actualCashFlowDelta(transaction);
+        }
+      }
+    }
+    return sum;
   }
 
   /// Actual operating cash flow for the requested months.
@@ -1294,87 +1307,94 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
       throw ArgumentError.value(monthKey, 'monthKey', 'Expected YYYY-MM');
     }
 
-    final monthStart = DateTime(year, month);
-    final monthEnd = DateTime(year, month + 1, 0, 23, 59, 59, 999);
-    final cashFlow = actualCashFlowSummaryForMonth(
-      monthKey,
-      includePlanned: includePlanned,
-    );
-
     final today = _fundingDay(asOf ?? DateTime.now());
-    final dayBeforeMonth = DateTime(year, month, 0);
-    final origin = today.isBefore(dayBeforeMonth) ? today : dayBeforeMonth;
-    final firstPlanDay = today.isBefore(monthStart)
-        ? DateTime(today.year, today.month, today.day + 1)
-        : monthStart;
-    final cardFunding = _cardFundingWindow(
-      start: monthStart,
-      openingAsOf: origin,
-      firstPlanDay: firstPlanDay,
-      includeOverdue: false,
-      includePlanned: includePlanned,
-    ).timeline(monthEnd)(monthEnd);
-    // For loan installments, both views retain prior actual settlements.
-    // Only cash-funded plans can cover the installment's projected outflow.
-    final afterCash = _transactions.where((t) =>
-        t.affectsBalance ||
-        (includePlanned &&
-            !t.transactionDate.isBefore(firstPlanDay) &&
-            _cashAccountIds.contains(t.accountId)));
-    final beforeCash = afterCash.where((t) =>
-        t.transactionDate.isBefore(monthStart) ||
-        !_cashAccountIds.contains(t.accountId));
-    var loanDue = 0.0;
-    var loanUncovered = 0.0;
-    for (final loan in _accounts.where((a) =>
-        a.isActive &&
-        a.accountType == AccountType.loan &&
-        a.hasCompleteLoanProfile)) {
-      LoanAmortizationSchedule schedule;
-      try {
-        schedule = calculateLoanAmortization(
-          principal: loan.loanPrincipal!,
-          annualInterestRatePercent: loan.loanAnnualInterestRate!,
-          termMonths: loan.loanTermMonths!,
-          startDate: loan.loanTrackingStartDate ?? loan.loanStartDate!,
-          paymentDay: loan.loanPaymentDay!,
-          method: loan.loanRepaymentMethod!,
-          quotedMonthlyPayment: loan.loanQuotedMonthlyPayment,
-          openingPrincipal: loan.initialBalance.abs(),
+    final todayKey = today.year * 10000 + today.month * 100 + today.day;
+    return _monthlyFundingNeedCache.putIfAbsent(
+      (monthKey, includePlanned, todayKey),
+      () {
+        final monthStart = DateTime(year, month);
+        final monthEnd = DateTime(year, month + 1, 0, 23, 59, 59, 999);
+        final cashFlow = actualCashFlowSummaryForMonth(
+          monthKey,
+          includePlanned: includePlanned,
         );
-      } on ArgumentError {
-        continue;
-      }
-      final before = LoanSettlement.forLoan(
-          loanId: loan.id,
-          currency: loan.currency,
-          transactions: beforeCash,
-          cutoff: monthEnd,
-          includePlanned: includePlanned);
-      final after = LoanSettlement.forLoan(
-          loanId: loan.id,
-          currency: loan.currency,
-          transactions: afterCash,
-          cutoff: monthEnd,
-          includePlanned: includePlanned);
-      for (final installment in schedule.installments
-          .where((i) => i.dueDate.year == year && i.dueDate.month == month)) {
-        final gross = before.remaining(installment).payment;
-        final remaining = after.remaining(installment).payment;
-        loanDue +=
-            convertToBase(gross < remaining ? remaining : gross, loan.currency);
-        loanUncovered += convertToBase(remaining, loan.currency);
-      }
-    }
-    return MonthlyFundingNeed(
-      monthKey: monthKey,
-      cashInflow: cashFlow.inflow,
-      knownCashOutflow: cashFlow.outflow,
-      creditDue: cardFunding.due,
-      loanDue: loanDue,
-      coveredDebtPayments:
-          (cardFunding.due - cardFunding.uncovered) + (loanDue - loanUncovered),
-      deferredCreditDue: cardFunding.deferredUncovered,
+
+        final dayBeforeMonth = DateTime(year, month, 0);
+        final origin = today.isBefore(dayBeforeMonth) ? today : dayBeforeMonth;
+        final firstPlanDay = today.isBefore(monthStart)
+            ? DateTime(today.year, today.month, today.day + 1)
+            : monthStart;
+        final cardFunding = _cardFundingWindow(
+          start: monthStart,
+          openingAsOf: origin,
+          firstPlanDay: firstPlanDay,
+          includeOverdue: false,
+          includePlanned: includePlanned,
+        ).timeline(monthEnd)(monthEnd);
+        var loanDue = 0.0;
+        var loanUncovered = 0.0;
+        for (final loan in _accounts.where((a) =>
+            a.isActive &&
+            a.accountType == AccountType.loan &&
+            a.hasCompleteLoanProfile)) {
+          LoanAmortizationSchedule schedule;
+          try {
+            schedule = calculateLoanAmortization(
+              principal: loan.loanPrincipal!,
+              annualInterestRatePercent: loan.loanAnnualInterestRate!,
+              termMonths: loan.loanTermMonths!,
+              startDate: loan.loanTrackingStartDate ?? loan.loanStartDate!,
+              paymentDay: loan.loanPaymentDay!,
+              method: loan.loanRepaymentMethod!,
+              quotedMonthlyPayment: loan.loanQuotedMonthlyPayment,
+              openingPrincipal: loan.initialBalance.abs(),
+            );
+          } on ArgumentError {
+            continue;
+          }
+          // For loan installments, both views retain prior actual settlements.
+          // Only cash-funded plans can cover the installment's projected outflow.
+          final loanTxs = _transactionsByAccount[loan.id] ?? const [];
+          final afterCash = loanTxs.where((t) =>
+              t.affectsBalance ||
+              (includePlanned &&
+                  !t.transactionDate.isBefore(firstPlanDay) &&
+                  _cashAccountIds.contains(t.accountId)));
+          final beforeCash = afterCash.where((t) =>
+              t.transactionDate.isBefore(monthStart) ||
+              !_cashAccountIds.contains(t.accountId));
+          final before = LoanSettlement.forLoan(
+              loanId: loan.id,
+              currency: loan.currency,
+              transactions: beforeCash,
+              cutoff: monthEnd,
+              includePlanned: includePlanned);
+          final after = LoanSettlement.forLoan(
+              loanId: loan.id,
+              currency: loan.currency,
+              transactions: afterCash,
+              cutoff: monthEnd,
+              includePlanned: includePlanned);
+          for (final installment in schedule.installments
+              .where((i) => i.dueDate.year == year && i.dueDate.month == month)) {
+            final gross = before.remaining(installment).payment;
+            final remaining = after.remaining(installment).payment;
+            loanDue += convertToBase(
+                gross < remaining ? remaining : gross, loan.currency);
+            loanUncovered += convertToBase(remaining, loan.currency);
+          }
+        }
+        return MonthlyFundingNeed(
+          monthKey: monthKey,
+          cashInflow: cashFlow.inflow,
+          knownCashOutflow: cashFlow.outflow,
+          creditDue: cardFunding.due,
+          loanDue: loanDue,
+          coveredDebtPayments: (cardFunding.due - cardFunding.uncovered) +
+              (loanDue - loanUncovered),
+          deferredCreditDue: cardFunding.deferredUncovered,
+        );
+      },
     );
   }
 
@@ -1392,6 +1412,7 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
           includePlanned: includePlanned,
           accounts: _accounts,
           transactions: _transactions,
+          transactionsForAccount: (id) => _transactionsByAccount[id] ?? const [],
           excludedCardIds: _excludedCashFundingCardIds,
           balanceAt: accountBalanceAt,
           convertToBase: convertToBase);
@@ -1427,15 +1448,74 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
   Map<String, double> actualCashOutflowByCategoryForMonths(
     Iterable<String> monthKeys,
   ) {
-    final keys = monthKeys.toList();
+    final keys = monthKeys.toSet();
+    final knownCategoryIds = {for (final c in _categories) c.id};
     final result = <String, double>{};
-    for (final category in _categories) {
-      final outflow = actualCashFlowSummaryForMonths(
-        keys,
-        categoryId: category.id,
-      ).outflow;
-      if (outflow > 0) {
-        result[category.id] = outflow;
+    for (final monthKey in keys) {
+      final bucket = _transactionsByMonth[monthKey];
+      if (bucket == null || bucket.isEmpty) continue;
+      final nonDebtByCat = <String, double>{};
+      final debtByCat = <String, double>{};
+      final topUpByCat = <String, double>{};
+      final touched = <String>{};
+      for (final transaction in bucket) {
+        if (transaction.status == TransactionStatus.planned) continue;
+        final catId = transaction.categoryId;
+        if (catId == null || !knownCategoryIds.contains(catId)) continue;
+        final amount = transactionAmountInBase(transaction);
+        final sourceIsCash = _cashAccountIds.contains(transaction.accountId);
+        switch (transaction.type) {
+          case TransactionType.income:
+          case TransactionType.adjustment:
+            if (sourceIsCash && amount < 0) {
+              nonDebtByCat[catId] = (nonDebtByCat[catId] ?? 0) - amount;
+              touched.add(catId);
+            }
+            break;
+          case TransactionType.expense:
+            if (sourceIsCash && amount >= 0) {
+              nonDebtByCat[catId] = (nonDebtByCat[catId] ?? 0) + amount;
+              touched.add(catId);
+            }
+            break;
+          case TransactionType.transfer:
+            final sourceGroup = _accountReportGroups[transaction.accountId];
+            final targetGroup = _accountReportGroups[transaction.toAccountId];
+            if (sourceGroup == ReportGroup.cash &&
+                targetGroup == ReportGroup.cash) {
+              final delta = transferIncomingAmountInBase(transaction) - amount;
+              if (delta < 0) {
+                nonDebtByCat[catId] = (nonDebtByCat[catId] ?? 0) - delta;
+                touched.add(catId);
+              }
+            } else if (sourceGroup == ReportGroup.cash &&
+                targetGroup == ReportGroup.credit) {
+              if (amount >= 0) {
+                debtByCat[catId] = (debtByCat[catId] ?? 0) + amount;
+                touched.add(catId);
+              }
+            } else if (sourceGroup == ReportGroup.credit &&
+                targetGroup == ReportGroup.cash) {
+              final incoming = transferIncomingAmountInBase(transaction);
+              if (incoming >= 0) {
+                topUpByCat[catId] = (topUpByCat[catId] ?? 0) + incoming;
+                touched.add(catId);
+              } else {
+                nonDebtByCat[catId] = (nonDebtByCat[catId] ?? 0) - incoming;
+                touched.add(catId);
+              }
+            }
+            break;
+        }
+      }
+      for (final catId in touched) {
+        final debt = debtByCat[catId] ?? 0;
+        final nonDebt = nonDebtByCat[catId] ?? 0;
+        final topUp = topUpByCat[catId] ?? 0;
+        final outflow = debt + (nonDebt - topUp).clamp(0.0, double.infinity);
+        if (outflow > 0) {
+          result[catId] = (result[catId] ?? 0) + outflow;
+        }
       }
     }
     final total = actualCashFlowSummaryForMonths(keys).outflow;
@@ -1464,14 +1544,24 @@ class FinanceRepository with InvestmentValuationQueries, BudgetQueries {
     return result;
   }
 
-  List<CreditCardPaymentReminder> creditCardPaymentReminders(
-          {DateTime? asOf}) =>
-      buildCreditCardPaymentReminders(
+  List<CreditCardPaymentReminder> creditCardPaymentReminders({DateTime? asOf}) {
+    final effective = asOf ?? DateTime.now();
+    final dayKey =
+        effective.year * 10000 + effective.month * 100 + effective.day;
+    return _creditCardRemindersCache.putIfAbsent(
+      dayKey,
+      () => List.unmodifiable(
+        buildCreditCardPaymentReminders(
           accounts: _accounts,
           transactions: _transactions,
-          asOf: asOf ?? DateTime.now(),
+          transactionsForAccount: (id) => _transactionsByAccount[id] ?? const [],
+          asOf: effective,
           balanceAt: accountBalanceAt,
-          convertToBase: convertToBase);
+          convertToBase: convertToBase,
+        ),
+      ),
+    );
+  }
 
   List<FinanceTransaction> transactionsForCategory(
     String categoryId, {

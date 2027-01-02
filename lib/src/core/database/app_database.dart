@@ -110,7 +110,22 @@ class AppDatabase extends _$AppDatabase {
         },
       );
 
+  Future<void> _ensurePerformanceIndexes() async {
+    const statements = [
+      'CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(transaction_date)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, transaction_date)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_to_account_date ON transactions(to_account_id, transaction_date)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_category_date ON transactions(category_id, transaction_date)',
+      'CREATE INDEX IF NOT EXISTS idx_budgets_month_key ON budgets(month_key)',
+      'CREATE INDEX IF NOT EXISTS idx_asset_snapshots_account_date ON asset_snapshots(account_id, snapshot_date)',
+    ];
+    for (final sql in statements) {
+      await customStatement(sql);
+    }
+  }
+
   Future<void> _prepareLedger(OpeningDetails details) async {
+    await _ensurePerformanceIndexes();
     await repairLegacyAccountReportGroups(this);
     await _migrateLegacyPresetMetadata(details);
     await _migrateCreditCardTransactionDates();
